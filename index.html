@@ -163,6 +163,8 @@
     <p>במבט ראשון, עד כמה המקום נראה לך טוב לפטריות?</p>
     <div class="rate" id="rate"></div>
     <p class="muted" style="display:flex;justify-content:space-between"><span>5 = מצוין</span><span>1 = גרוע</span></p>
+    <p style="margin-top:6px">מה הצמחייה בתא?</p>
+    <div class="chips" id="vegSeen"></div>
     <p>בלחיצה על "התחלתי" מתחיל טיימר של <b id="minutesTxt">20</b> דקות. אפשר לחפש בכל התא, ונשמע צליל אם יוצאים ממנו.</p>
     <button id="btnStart" disabled>התחלתי לחפש</button>
   </div>
@@ -922,18 +924,27 @@ $('btnOutbox').onclick = function () {
 
 // ================= 4. arrival =================
 var visit = null;   // the visit in progress
+var VEG_SEEN = [['broadleaf', '🌳 אלונים / רחבי עלים'], ['conifer', '🌲 אורנים / מחטנים'], ['mixed', '🌳🌲 מעורב'],
+                ['shrubs', '🌿 שיחים'], ['batha', '🌾 בתה'], ['unknown', '❓ לא יודע/ת']];
 function arrive(cell, num) {
   var d = store('draft');
   if (d && d.parked && !confirm('יש ביקור בתא ' + d.num + ' שמור בטיוטות. להתחיל ביקור חדש ולמחוק אותו?')) return;
-  visit = { cell:cell, num:num, quality:null, observations:[], track:[] };
+  visit = { cell:cell, num:num, quality:null, veg:null, observations:[], track:[] };
   $('arriveTitle').textContent = 'הגעתי לתא ' + num;
   if (cell.slope >= STEEP_DEG) toast('⚠ התא תלול (כ-' + Math.round(cell.slope) + '°). הולכים בזהירות, ואם לא בטוח לא נכנסים', 8000);
   $('minutesTxt').textContent = SEARCH_MINUTES;
   var r = $('rate'); r.innerHTML = '';
   [1, 2, 3, 4, 5].forEach(function (q) {
     var b = document.createElement('button'); b.textContent = q;
-    b.onclick = function () { visit.quality = q; r.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('btnStart').disabled = false; };
+    b.onclick = function () { visit.quality = q; r.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('btnStart').disabled = !visit.veg; };
     r.appendChild(b);
+  });
+  // what the monitor sees in the cell (her request 29.11): ground truth next to VegCover; both answers open "start"
+  var vs = $('vegSeen'); vs.innerHTML = '';
+  VEG_SEEN.forEach(function (v) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = v[1];
+    b.onclick = function () { visit.veg = v[0]; vs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('btnStart').disabled = !visit.quality; };
+    vs.appendChild(b);
   });
   $('btnStart').disabled = true;
   show('sArrive'); $('menu').classList.add('hidden');
@@ -1271,7 +1282,7 @@ $('btnDraft').onclick = function () {
 function packVisit(auto) {
   var pkg = {
     auto:auto,
-    visit:{ visit_id:visit.visit_id, cell_id:visit.cell.id, quality:visit.quality, start:visit.start, end:visit.end },
+    visit:{ visit_id:visit.visit_id, cell_id:visit.cell.id, quality:visit.quality, veg:visit.veg || '', start:visit.start, end:visit.end },
     observations:visit.observations.map(function (o) {
       return { obs_id:o.obs_id, t:o.t, lat:o.lat, lon:o.lon, acc:o.acc, count:o.count,
                taxon_level:o.taxon_level, taxon_name:o.taxon_name, label:o.label, photos:o.photos };
