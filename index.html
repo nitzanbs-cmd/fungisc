@@ -314,6 +314,7 @@ var ERRORS = { wrong_code:'הקוד שגוי', code_expired:'עדיין לא נ�
                bad_email:'המייל לא תקין', no_forest_near:'אין יער של קק"ל עד 3 ק"מ ממך. נסו כשאתם בתוך יער או לידו', map_check_failed:'שרת המפה לא ענה, ולכן לא הוגרלו תאים. נסו שוב בעוד דקה', no_room_for_test_cell:'לא נמצא מספיק שטח פתוח לידך', no_location:'אין מיקום GPS', kit_not_finished:'יש עדיין תאים פתוחים בערכה', offline:'אין קליטה כרגע', no_replacement:'לא נמצא תא מתאים להחלפה', no_cells_of_this_type:'אין ביער הזה מספיק תאים פנויים מהסוג הזה. נסו צומח אחר או "תפתיע אותי"', no_model_here:'עוד אין מודל ליער הזה', no_kit_found:'לא נמצאה קבוצת תאים קרובה. נסו פחות תאים או צומח אחר', robot_check:'בדיקת האבטחה נכשלה. נסו שוב בעוד רגע', cliff_here:'כאן תלול מדי (צוק). זזים קצת למקום מתון יותר ומנסים שוב', too_steep_near:'השטח לידך תלול מדי. נסו ממקום אחר',
                event_not_found:'אין אירוע עם הקוד הזה', event_closed:'האירוע הזה כבר נסגר', event_not_listed:'המייל שלך לא ברשימת המשתתפים של האירוע',
                event_no_polygon:'צריך לסמן לפחות 3 נקודות של גבול', event_no_pairs:'צריך לכתוב כמה זוגות',
+               event_only:'בשלב הזה האפליקציה פתוחה לך רק לאירוע', event_no_team:'קודם כותבים את שם הצוות',
                event_no_start_end:'צריך לסמן נקודת פתיחה ונקודת סיום', event_no_such_pair:'אין זוג עם המספר הזה באירוע',
                event_no_cells:'לא נמצאו תאי מודל בתוך הגבול', event_not_enough_cells:'אין בגבול מספיק תאים לכל הזוגות. הגדילו את השטח', not_admin:'רק למנהלת' };
 
@@ -630,7 +631,7 @@ $('btnResend').onclick = $('btnRequest').onclick;
 $('btnVerify').onclick = function () {
   var email = $('loginEmail').value.trim().toLowerCase();
   api('verifyCode', { email:email, code:$('loginCode').value }).then(function (r) {
-    session = { email:r.email, token:r.token, access:r.access, admin:r.admin, consent:r.consent };
+    session = { email:r.email, token:r.token, access:r.access, admin:r.admin, consent:r.consent, event:r.event || '' };
     store('session', session); forget('pendingEmail');
     afterLogin();
   }).catch(function (e) { $('loginMsg').textContent = errText(e); });
@@ -649,7 +650,8 @@ $('btnConsent').onclick = function () {
 function afterLogin() {
   if (!session.consent) { show('sConsent'); return; }
   startGps(); goHome(!hasOpenKit());   // the choice only when there is no open kit (coming back from navigation keeps the kit)
-  api('me').then(function (r) { session.access = r.access; session.admin = r.admin; session.role = r.role; store('session', session);
+  api('me').then(function (r) { session.access = r.access; session.admin = r.admin; session.role = r.role; session.event = r.event || ''; store('session', session);
+    $('mTestKit').classList.toggle('hidden', eventOnly());
     $('mAdmin').classList.toggle('hidden', !r.admin); }).catch(function () {});
 }
 
@@ -658,6 +660,7 @@ var kit = store('kit') || { cells:[] }, kitLayers = [];
 var visitedIds = store('visitedIds') || {};   // cells reported from this phone (also while still in the outbox)
 
 var choosing = false;   // the choice screen is shown instead of the kit
+function eventOnly() { return !!(session && session.event && !session.admin); }   // joined through an event link: only that event
 function hasOpenKit() { return !!(kit.cells && kit.cells.some(function (c) { return !(visitedIds[c.id] || c.done); })); }
 function goHome(withChoice) {
   choosing = !!withChoice;
@@ -665,7 +668,7 @@ function goHome(withChoice) {
   var dr = store('draft'); $('btnDraft').classList.toggle('hidden', !(dr && dr.parked));
   $('mAdmin').classList.toggle('hidden', !session.admin); $('mDash').classList.toggle('hidden', !session.admin);
   $('mEvents').classList.toggle('hidden', !session.admin);
-  $('mTestKit').classList.remove('hidden');
+  $('mTestKit').classList.toggle('hidden', eventOnly());
   if (!homeMap) { homeMap = makeMap('homeMap'); drawAreas(homeMap); }
   refreshOutbox(); drawKit();
   if (!kit.expert_day) loadKit();   // an expert field day lives on the phone; the server kit must not replace it
@@ -703,7 +706,7 @@ function drawKit() {
   var bounds = L.latLngBounds([]);
   var ev = kit.event;
   if (ev) {
-    html += '<div class="card" style="margin-bottom:4px"><b>🍄 ' + esc(ev.name || 'אירוע ביובליץ') + '</b> · זוג ' + esc(ev.pair_no) +
+    html += '<div class="card" style="margin-bottom:4px"><b>🍄 ' + esc(ev.name || 'אירוע ביובליץ') + '</b> · ' + (ev.team ? 'צוות ' + esc(ev.team) + ' · ' : '') + 'זוג ' + esc(ev.pair_no) +
       '<br><span class="muted">מתחילים ב-🚩, עוברים בתא 1 ובתא 2 (20 דקות חיפוש בכל אחד) ומסיימים ב-🏁. כל אחד מדווח מהטלפון שלו' +
       (ev.partner ? ' (יחד עם ' + esc(ev.partner) + ')' : '') + '</span>' +
       (ev.start && !kit.cells.some(function (c) { return visitedIds[c.id] || c.done; })
@@ -1325,10 +1328,22 @@ var NEAR_KM = 0.5;   // close by: a few minutes' walk to each cell
 function showChoice() {
   kitLayers.forEach(function (l) { homeMap.removeLayer(l); }); kitLayers = [];
   var open = kit.cells && kit.cells.some(function (c) { return !(visitedIds[c.id] || c.done); });
+  var evCard = '<div class="card"><b>🍄 אירוע ביובליץ</b><p class="muted" style="margin:4px 0 6px">בשטח: קודם שם הצוות, ואז מספר הזוג שקיבלתם</p>' +
+    '<input type="text" id="evTeam" placeholder="שם הצוות" maxlength="40">' +
+    '<div class="grid2" style="margin-top:6px"><input type="text" id="evCode" placeholder="קוד אירוע" style="direction:ltr;text-align:center;text-transform:uppercase">' +
+    '<input type="number" id="evPair" placeholder="מספר זוג" inputmode="numeric" style="text-align:center"></div>' +
+    '<button id="btnJoinEvent">הצטרפות</button>' +
+    '<button class="second" id="btnEvMap">הורדת מפת האירוע (בבית, בוויפיי)</button></div>';
+  var openCard = open ? '<div class="card"><b>המשך ניטור קיים</b><p class="muted" style="margin:4px 0 0">יש לך תאים פתוחים שעוד לא דווחו</p>' +
+            '<button id="btnChoiceBack">המשך לתאים הפתוחים</button></div>' : '';
+  if (eventOnly()) {   // joined through an event link: only the event, nothing else is open for now
+    $('homeSheet').innerHTML = '<h2 style="margin-bottom:6px">האירוע שלי</h2>' + openCard + evCard;
+    if ($('btnChoiceBack')) $('btnChoiceBack').onclick = function () { choosing = false; drawKit(); };
+    evCardWire();
+    return;
+  }
   $('homeSheet').innerHTML =
-    '<h2 style="margin-bottom:6px">איפה מחפשים היום?</h2>' +
-        (open ? '<div class="card"><b>המשך ניטור קיים</b><p class="muted" style="margin:4px 0 0">יש לך תאים פתוחים שעוד לא דווחו</p>' +
-            '<button id="btnChoiceBack">המשך לתאים הפתוחים</button></div>' : '') +
+    '<h2 style="margin-bottom:6px">איפה מחפשים היום?</h2>' + openCard +
     '<div class="card"><b>מה נמצא לידי</b><p class="muted" style="margin:4px 0 0">ביער של קק"ל הקרוב, עד ' + NEAR_KM * 1000 + ' מטר ממך (אם אין יער קרוב: עד 3 ק"מ)</p>' +
     '<button id="btnNear">3 תאים אקראיים לידי</button>' +
     '<button class="second" id="btnDrop">זרוק עליי: תא אחד שאני במרכז שלו</button>' +
@@ -1336,33 +1351,33 @@ function showChoice() {
       'בשמורות טבע אסור לרדת מהשבילים, ולכן לא מגרילים בהם תאים.</p>') + '</div>' +
     '<div class="card"><b>ניטור לפי מודל</b><p class="muted" style="margin:4px 0 0">חלק מהמחקר: תאים שהמודל בחר. אפשר להגריל בבית, והתאים נשמרים בטלפון</p>' +
         '<button class="second" id="btnHereForest">📍 היער שאני בו</button>' +
-    '<button class="second" id="btnPickForest">🔎 בחירת יער מרשימה</button></div>' +
-    '<div class="card"><b>🍄 אירוע ביובליץ</b><p class="muted" style="margin:4px 0 6px">קוד האירוע ומספר הזוג שקיבלתם</p>' +
-    '<div class="grid2"><input type="text" id="evCode" placeholder="קוד אירוע" style="direction:ltr;text-align:center;text-transform:uppercase">' +
-    '<input type="number" id="evPair" placeholder="מספר זוג" inputmode="numeric" style="text-align:center"></div>' +
-    '<button id="btnJoinEvent">הצטרפות</button>' +
-    '<button class="second" id="btnEvMap">הורדת מפת האירוע (בבית, בוויפיי)</button></div>';
-  if (store('eventCode')) $('evCode').value = store('eventCode');
-  $('btnEvMap').onclick = function () {
-    var code = $('evCode').value.trim().toUpperCase(); if (!code) { toast('הקלידו קוד אירוע'); return; }
-    api('eventInfo', { code:code }).then(function (r) { saveForestMap('event', r.name || 'האירוע', polyBox(r.polygon)); }).catch(function (e) { toast(errText(e), 6000); });
-  };
-  $('btnJoinEvent').onclick = function () {
-    var code = $('evCode').value.trim().toUpperCase(), no = +$('evPair').value;
-    if (!code || !no) { toast('צריך קוד אירוע ומספר זוג'); return; }
-    toast('מחפש את התאים שלכם...', 20000);
-    api('joinEvent', { code:code, pair_no:no }).then(function (r) {
-      store('eventCode', code);
-      choosing = false; kit = r; store('kit', r); drawKit();
-      toast('זוג ' + r.event.pair_no + ': שני תאים מוכנים ושמורים בטלפון', 6000);
-      setTimeout(function () { saveForestMap('event', r.event.name || 'האירוע', polyBox(r.event.polygon)); }, 800);
-    }).catch(function (e) { toast(errText(e), 6000); });
-  };
+    '<button class="second" id="btnPickForest">🔎 בחירת יער מרשימה</button></div>' + evCard;
+  evCardWire();
   $('btnHereForest').onclick = hereForest;
   $('btnPickForest').onclick = pickForest;
   $('btnNear').onclick = nearKit;
   $('btnDrop').onclick = dropKit;
   if ($('btnChoiceBack')) $('btnChoiceBack').onclick = function () { choosing = false; drawKit(); };
+}
+function evCardWire() {
+  if (store('eventCode')) $('evCode').value = store('eventCode');
+  if (store('eventTeam')) $('evTeam').value = store('eventTeam');
+  $('btnEvMap').onclick = function () {
+    var code = $('evCode').value.trim().toUpperCase(); if (!code) { toast('הקלידו קוד אירוע'); return; }
+    api('eventInfo', { code:code }).then(function (r) { saveForestMap('event', r.name || 'האירוע', polyBox(r.polygon)); }).catch(function (e) { toast(errText(e), 6000); });
+  };
+  $('btnJoinEvent').onclick = function () {
+    var team = $('evTeam').value.trim(), code = $('evCode').value.trim().toUpperCase(), no = +$('evPair').value;
+    if (!team) { toast('קודם כותבים את שם הצוות'); $('evTeam').focus(); return; }
+    if (!code || !no) { toast('צריך קוד אירוע ומספר זוג'); return; }
+    toast('מחפש את התאים שלכם...', 20000);
+    api('joinEvent', { code:code, pair_no:no, team:team }).then(function (r) {
+      store('eventCode', code); store('eventTeam', team);
+      choosing = false; kit = r; store('kit', r); drawKit();
+      toast('צוות ' + r.event.team + ' (זוג ' + r.event.pair_no + '): שני תאים מוכנים ושמורים בטלפון', 6000);
+      setTimeout(function () { saveForestMap('event', r.event.name || 'האירוע', polyBox(r.event.polygon)); }, 800);
+    }).catch(function (e) { toast(errText(e), 6000); });
+  };
 }
 // the phone draws the cells itself from the areas it carries; the server only saves them
 function drawNearCenters(lat, lon) {
@@ -1506,7 +1521,7 @@ function evShow(e) {
     '<button class="second small" id="btnEvCopy">העתקת הקישור</button>' +
     '<p class="muted" style="margin:8px 0 6px">🟨 עוד לא נכנסו · 🟧 נכנסו · 🟩 דווח. המספר על התא: זוג·תא</p>' +
     '<table><tr><th>זוג</th><th>משתתפים</th><th>מסלול</th><th>ביקורים / תצפיות</th></tr>' + e.pairs.map(function (p) {
-      return '<tr><td>' + p.pair_no + '</td><td style="direction:ltr;text-align:right;font-size:13px">' + (p.emails.map(esc).join('<br>') || '<span class="muted">-</span>') +
+      return '<tr><td>' + p.pair_no + (p.team ? '<br><b>' + esc(p.team) + '</b>' : '') + '</td><td style="direction:ltr;text-align:right;font-size:13px">' + (p.emails.map(esc).join('<br>') || '<span class="muted">-</span>') +
         '</td><td>' + (p.route_m ? (p.route_m / 1000).toFixed(1) + ' ק"מ' : '') + '</td><td>' + p.n_visits + ' / ' + p.n_obs + '</td></tr>';
     }).join('') + '</table>' +
     '<button class="second" id="btnEvToggle">' + (e.status === 'open' ? 'סגירת האירוע' : 'פתיחה מחדש') + '</button>' +
