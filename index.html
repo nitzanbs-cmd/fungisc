@@ -313,7 +313,8 @@ var ERRORS = { wrong_code:'הקוד שגוי', code_expired:'עדיין לא נ�
                not_approved:'הבקשה עדיין לא אושרה', signed_out:'צריך להתחבר מחדש', blocked:'הגישה שלך הוגבלה',
                bad_email:'המייל לא תקין', no_forest_near:'אין יער של קק"ל עד 3 ק"מ ממך. נסו כשאתם בתוך יער או לידו', map_check_failed:'שרת המפה לא ענה, ולכן לא הוגרלו תאים. נסו שוב בעוד דקה', no_room_for_test_cell:'לא נמצא מספיק שטח פתוח לידך', no_location:'אין מיקום GPS', kit_not_finished:'יש עדיין תאים פתוחים בערכה', offline:'אין קליטה כרגע', no_replacement:'לא נמצא תא מתאים להחלפה', no_cells_of_this_type:'אין ביער הזה מספיק תאים פנויים מהסוג הזה. נסו צומח אחר או "תפתיע אותי"', no_model_here:'עוד אין מודל ליער הזה', no_kit_found:'לא נמצאה קבוצת תאים קרובה. נסו פחות תאים או צומח אחר', robot_check:'בדיקת האבטחה נכשלה. נסו שוב בעוד רגע', cliff_here:'כאן תלול מדי (צוק). זזים קצת למקום מתון יותר ומנסים שוב', too_steep_near:'השטח לידך תלול מדי. נסו ממקום אחר',
                event_not_found:'אין אירוע עם הקוד הזה', event_closed:'האירוע הזה כבר נסגר', event_not_listed:'המייל שלך לא ברשימת המשתתפים של האירוע',
-               event_no_polygon:'צריך לסמן לפחות 3 נקודות של גבול', event_no_pairs:'צריך לפחות זוג אחד ברשימה',
+               event_no_polygon:'צריך לסמן לפחות 3 נקודות של גבול', event_no_pairs:'צריך לכתוב כמה זוגות',
+               event_no_start_end:'צריך לסמן נקודת פתיחה ונקודת סיום', event_no_such_pair:'אין זוג עם המספר הזה באירוע',
                event_no_cells:'לא נמצאו תאי מודל בתוך הגבול', event_not_enough_cells:'אין בגבול מספיק תאים לכל הזוגות. הגדילו את השטח', not_admin:'רק למנהלת' };
 
 // ================= API (Google, or a local mock) =================
@@ -480,6 +481,12 @@ function makeMap(id) {
   return m;
 }
 function cellPolygon(c, style) { return L.polygon(c.corners, style); }
+function polyBox(p) {   // [south, west, north, east] of [[lat, lon], ...]
+  var b = [90, 180, -90, -180];
+  (p || []).forEach(function (q) { b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])]; });
+  return b;
+}
+function pinIcon(t) { return L.divIcon({ className:'', html:'<div style="font-size:26px;line-height:26px">' + t + '</div>', iconSize:[26, 26], iconAnchor:[6, 24] }); }
 // ================= contour lines, carried on the phone (tools\build_contours.py) =================
 // contours.json: [[elevation, [[lat, lon], ...]], ...], every 10 m, inside KKL / RTG areas from Be'er Sheva northward
 var CONTOURS = null, contoursLoading = null, contoursOn = true;
@@ -592,22 +599,31 @@ function drawAreas(m) {
 }
 
 // ================= 1. login =================
+// event link (?event=BB1234): sign-up is approved at once, and the code waits on the phone for the day
+var linkEvent = (location.search.match(/[?&]event=([A-Za-z0-9]+)/) || [])[1];
+if (linkEvent) store('eventCode', linkEvent.toUpperCase());
 function startLogin() {
   show('sLogin');
   var pend = store('pendingEmail');
   if (pend) { $('loginEmail').value = pend; $('loginCodeBox').classList.remove('hidden'); }
+  var ec = store('eventCode');
+  if (ec && !MOCK) api('eventInfo', { code:ec }).then(function (r) {
+    $('loginMsg').textContent = 'הרשמה ל' + (r.name || 'אירוע ביובליץ') + (r.date ? ' (' + r.date + ')' : '') + '. אחרי השליחה יגיע קוד כניסה למייל.';
+  }).catch(function () {});
 }
 $('btnRequest').onclick = function () {
   var email = $('loginEmail').value.trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) { $('loginMsg').textContent = 'המייל לא תקין'; return; }
   $('btnRequest').disabled = true; $('loginMsg').textContent = '';
-  recaptchaToken().then(function (tok) { return api('requestJoin', { email:email, recaptcha:tok }); }).then(function (r) {
+  recaptchaToken().then(function (tok) { return api('requestJoin', { email:email, recaptcha:tok, event:store('eventCode') || undefined }); }).then(function (r) {
     store('pendingEmail', email);
     $('loginPending').classList.toggle('hidden', r.state !== 'pending');
     $('loginCodeBox').classList.remove('hidden');
     if (r.state === 'code_sent') $('loginMsg').textContent = 'קוד הכניסה נשלח למייל ' + email + (MOCK ? ' (בדיקה: 123456)' : '');
     if (r.state === 'blocked') $('loginMsg').textContent = ERRORS.blocked;
-  }).catch(function (e) { $('loginMsg').textContent = errText(e); })
+  }).catch(function (e) {
+      if (/^event_/.test(e.message)) { forget('eventCode'); $('loginMsg').textContent = errText(e) + '. אפשר לשלוח שוב כהרשמה רגילה'; return; }
+      $('loginMsg').textContent = errText(e); })
     .then(function () { $('btnRequest').disabled = false; });
 };
 $('btnResend').onclick = $('btnRequest').onclick;
@@ -671,7 +687,7 @@ function loadKit() {
   return api('kit').then(function (r) {
       // an event cell: the server kit is the same cell, keep the event details (name, pair, partner)
       if (kit.event && kit.cells && kit.cells[0] && (!r.cells.length || r.cells[0].id === kit.cells[0].id)) {
-        if (r.cells.length) kit.cells = r.cells; else kit.cells[0].done = true;
+        if (r.cells.length) kit.cells = r.cells; else kit.cells.forEach(function (c) { c.done = true; });
         r = kit;
       }
       kit = r; store('kit', r); drawKit(); })
@@ -685,8 +701,19 @@ function drawKit() {
     showChoice(); return;
   }
   var bounds = L.latLngBounds([]);
-  if (kit.event) html += '<div class="card" style="margin-bottom:4px"><b>🍄 ' + esc(kit.event.name || 'אירוע ביובליץ') + '</b> · זוג ' + esc(kit.event.pair_no) +
-    (kit.event.partner ? '<br><span class="muted">יחד עם ' + esc(kit.event.partner) + '. כל אחד מדווח מהטלפון שלו</span>' : '') + '</div>';
+  var ev = kit.event;
+  if (ev) {
+    html += '<div class="card" style="margin-bottom:4px"><b>🍄 ' + esc(ev.name || 'אירוע ביובליץ') + '</b> · זוג ' + esc(ev.pair_no) +
+      '<br><span class="muted">מתחילים ב-🚩, עוברים בתא 1 ובתא 2 (20 דקות חיפוש בכל אחד) ומסיימים ב-🏁. כל אחד מדווח מהטלפון שלו' +
+      (ev.partner ? ' (יחד עם ' + esc(ev.partner) + ')' : '') + '</span>' +
+      (ev.start && !kit.cells.some(function (c) { return visitedIds[c.id] || c.done; })
+        ? '<br><a href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + ev.start[0] + ',' + ev.start[1] + '" target="_blank">🚩 ניווט לנקודת הפתיחה</a>' : '') + '</div>';
+    var route = [];
+    if (ev.start) { route.push(ev.start); kitLayers.push(L.marker(ev.start, { icon:pinIcon('🚩') }).bindTooltip('פתיחה').addTo(homeMap)); bounds.extend(ev.start); }
+    kit.cells.forEach(function (c) { route.push(c.center); });
+    if (ev.end) { route.push(ev.end); kitLayers.push(L.marker(ev.end, { icon:pinIcon('🏁') }).bindTooltip('סיום').addTo(homeMap)); bounds.extend(ev.end); }
+    if (route.length > 1) kitLayers.push(L.polyline(route, { color:'#1a73e8', weight:2, dashArray:'6 6', opacity:.8 }).addTo(homeMap));
+  }
   kit.cells.forEach(function (c, i) {
     var done = visitedIds[c.id] || c.done;
     var poly = cellPolygon(c, { color: done ? '#d0d0d0' : '#ffd54f', weight:3, fillOpacity:.15 }).addTo(homeMap);
@@ -707,7 +734,10 @@ function drawKit() {
           '<button class="small" data-go="' + i + '">הגעתי</button>') + '</div>';
   });
   var allDone = kit.cells.every(function (c) { return visitedIds[c.id] || c.done; });
-  if (allDone) html += '<p style="margin-top:10px">סיימת את כל התאים. תודה!</p><button id="btnDraw">ערכה חדשה</button>';
+  if (allDone && ev && ev.end) html += '<p style="margin-top:10px">סיימתם את שני התאים! עכשיו הולכים לנקודת הסיום 🏁</p>' +
+    '<a href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + ev.end[0] + ',' + ev.end[1] + '" target="_blank"><button>🏁 ניווט לנקודת הסיום</button></a>' +
+    '<button class="second" id="btnDraw">ערכה חדשה (אחרי האירוע)</button>';
+  else if (allDone) html += '<p style="margin-top:10px">סיימת את כל התאים. תודה!</p><button id="btnDraw">ערכה חדשה</button>';
   else html += '<button class="second small" id="btnOtherKit" style="margin-top:10px">איפה מחפשים היום?</button>';
   sheet.innerHTML = html;
   if (allDone) $('btnDraw').onclick = function () { choosing = true; showChoice(); };
@@ -1307,16 +1337,25 @@ function showChoice() {
     '<div class="card"><b>ניטור לפי מודל</b><p class="muted" style="margin:4px 0 0">חלק מהמחקר: תאים שהמודל בחר. אפשר להגריל בבית, והתאים נשמרים בטלפון</p>' +
         '<button class="second" id="btnHereForest">📍 היער שאני בו</button>' +
     '<button class="second" id="btnPickForest">🔎 בחירת יער מרשימה</button></div>' +
-    '<div class="card"><b>🍄 יש לי קוד אירוע</b><p class="muted" style="margin:4px 0 6px">ביובליץ: התא של הזוג שלך כבר מחכה</p>' +
-    '<input type="text" id="evCode" placeholder="למשל BB1234" style="direction:ltr;text-align:center;text-transform:uppercase">' +
-    '<button id="btnJoinEvent">הצטרפות</button></div>';
+    '<div class="card"><b>🍄 אירוע ביובליץ</b><p class="muted" style="margin:4px 0 6px">קוד האירוע ומספר הזוג שקיבלתם</p>' +
+    '<div class="grid2"><input type="text" id="evCode" placeholder="קוד אירוע" style="direction:ltr;text-align:center;text-transform:uppercase">' +
+    '<input type="number" id="evPair" placeholder="מספר זוג" inputmode="numeric" style="text-align:center"></div>' +
+    '<button id="btnJoinEvent">הצטרפות</button>' +
+    '<button class="second" id="btnEvMap">הורדת מפת האירוע (בבית, בוויפיי)</button></div>';
+  if (store('eventCode')) $('evCode').value = store('eventCode');
+  $('btnEvMap').onclick = function () {
+    var code = $('evCode').value.trim().toUpperCase(); if (!code) { toast('הקלידו קוד אירוע'); return; }
+    api('eventInfo', { code:code }).then(function (r) { saveForestMap('event', r.name || 'האירוע', polyBox(r.polygon)); }).catch(function (e) { toast(errText(e), 6000); });
+  };
   $('btnJoinEvent').onclick = function () {
-    var code = $('evCode').value.trim().toUpperCase(); if (!code) return;
-    toast('מחפש את התא שלך...', 20000);
-    api('joinEvent', { code:code }).then(function (r) {
+    var code = $('evCode').value.trim().toUpperCase(), no = +$('evPair').value;
+    if (!code || !no) { toast('צריך קוד אירוע ומספר זוג'); return; }
+    toast('מחפש את התאים שלכם...', 20000);
+    api('joinEvent', { code:code, pair_no:no }).then(function (r) {
+      store('eventCode', code);
       choosing = false; kit = r; store('kit', r); drawKit();
-      toast('התא של זוג ' + r.event.pair_no + ' מוכן. הוא שמור בטלפון', 6000);
-      var c = r.cells[0]; if (c) setTimeout(function () { saveForestMap('event', r.event.name || 'האירוע', [c.center[0] - 0.004, c.center[1] - 0.005, c.center[0] + 0.004, c.center[1] + 0.005]); }, 800);
+      toast('זוג ' + r.event.pair_no + ': שני תאים מוכנים ושמורים בטלפון', 6000);
+      setTimeout(function () { saveForestMap('event', r.event.name || 'האירוע', polyBox(r.event.polygon)); }, 800);
     }).catch(function (e) { toast(errText(e), 6000); });
   };
   $('btnHereForest').onclick = hereForest;
@@ -1427,7 +1466,7 @@ function openEvents() {
   $('menu').classList.add('hidden'); show('sEvent');
   if (!eventMap) {
     eventMap = makeMap('eventMap'); drawAreas(eventMap);
-    eventMap.on('click', function (e) { if (evDraw) { evDraw.pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); evRedraw(); } });
+    eventMap.on('click', evMapClick);
   }
   evDraw = null; evClear();
   $('eventSheet').innerHTML = '<p class="muted">טוען...</p>';
@@ -1450,23 +1489,34 @@ function evShow(e) {
   evDraw = null; evClear();
   var poly = L.polygon(e.polygon, { color:'#1a73e8', weight:2, fillOpacity:.05 }).addTo(eventMap); evLayers.push(poly);
   var b = poly.getBounds();
+  if (e.start) evLayers.push(L.marker(e.start, { icon:pinIcon('🚩') }).bindTooltip('פתיחה').addTo(eventMap));
+  if (e.end) evLayers.push(L.marker(e.end, { icon:pinIcon('🏁') }).bindTooltip('סיום').addTo(eventMap));
   e.pairs.forEach(function (p) {
-    if (!p.cell) return;
-    var l = cellPolygon(p.cell, { color: p.n_visits ? '#2f6b3a' : p.joined ? '#e8a01a' : '#ffd54f', weight:3, fillOpacity:.25 }).addTo(eventMap);
-    l.bindTooltip(String(p.pair_no), { permanent:true, direction:'center' }); evLayers.push(l); b.extend(l.getBounds());
+    p.cells.forEach(function (c, k) {
+      if (!c) return;
+      var l = cellPolygon(c, { color: c.done ? '#2f6b3a' : p.emails.length ? '#e8a01a' : '#ffd54f', weight:3, fillOpacity:.25 }).addTo(eventMap);
+      l.bindTooltip(p.pair_no + '·' + (k + 1), { permanent:true, direction:'center' }); evLayers.push(l); b.extend(l.getBounds());
+    });
   });
   eventMap.fitBounds(b.pad(0.15));
+  var link = 'https://nitzanbs-cmd.github.io/fungisc/?event=' + e.code;
   $('eventSheet').innerHTML = '<h2 style="margin-bottom:4px">' + esc(e.name || 'אירוע') + '</h2>' +
-    '<p style="margin:0 0 6px">קוד לשליחה למשתתפים: <b style="font-size:22px;letter-spacing:2px;direction:ltr;display:inline-block">' + esc(e.code) + '</b></p>' +
-    '<p class="muted" style="margin:0 0 6px">🟨 עוד לא נכנסו · 🟧 נכנסו עם הקוד · 🟩 דיווחו</p>' +
-    '<table><tr><th>זוג</th><th>משתתפים</th><th>ביקורים / תצפיות</th></tr>' + e.pairs.map(function (p) {
-      return '<tr><td>' + p.pair_no + '</td><td style="direction:ltr;text-align:right">' + p.emails.map(esc).join('<br>') + '</td><td>' + p.n_visits + ' / ' + p.n_obs + '</td></tr>';
+    '<p style="margin:0 0 4px">קוד: <b style="font-size:22px;letter-spacing:2px;direction:ltr;display:inline-block">' + esc(e.code) + '</b></p>' +
+    '<p style="margin:0 0 4px">קישור הרשמה לשלוח למשתתפים:<br><span style="direction:ltr;display:inline-block;font-size:14px">' + esc(link) + '</span></p>' +
+    '<button class="second small" id="btnEvCopy">העתקת הקישור</button>' +
+    '<p class="muted" style="margin:8px 0 6px">🟨 עוד לא נכנסו · 🟧 נכנסו · 🟩 דווח. המספר על התא: זוג·תא</p>' +
+    '<table><tr><th>זוג</th><th>משתתפים</th><th>מסלול</th><th>ביקורים / תצפיות</th></tr>' + e.pairs.map(function (p) {
+      return '<tr><td>' + p.pair_no + '</td><td style="direction:ltr;text-align:right;font-size:13px">' + (p.emails.map(esc).join('<br>') || '<span class="muted">-</span>') +
+        '</td><td>' + (p.route_m ? (p.route_m / 1000).toFixed(1) + ' ק"מ' : '') + '</td><td>' + p.n_visits + ' / ' + p.n_obs + '</td></tr>';
     }).join('') + '</table>' +
     '<button class="second" id="btnEvToggle">' + (e.status === 'open' ? 'סגירת האירוע' : 'פתיחה מחדש') + '</button>' +
     '<button class="second" id="btnEvBack">חזרה לרשימה</button>';
+  $('btnEvCopy').onclick = function () {
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { toast('הקישור הועתק'); }, function () { prompt('העתיקו את הקישור:', link); });
+  };
   $('btnEvBack').onclick = evListView;
   $('btnEvToggle').onclick = function () {
-    if (e.status === 'open' && !confirm('לסגור את האירוע? אחרי זה אי אפשר להצטרף עם הקוד')) return;
+    if (e.status === 'open' && !confirm('לסגור את האירוע? אחרי זה אי אפשר להצטרף אליו')) return;
     api('adminCloseEvent', { code:e.code, open: e.status !== 'open' }).then(function (r) { evList = r.events; evListView(); }).catch(function (x) { toast(errText(x)); });
   };
 }
@@ -1474,7 +1524,11 @@ function evRedraw() {
   evClear(); var p = evDraw.pts;
   if (p.length) evLayers.push(L.polygon(p, { color:'#1a73e8', weight:3, fillOpacity:.1, dashArray: p.length < 3 ? '4 4' : null }).addTo(eventMap));
   p.forEach(function (q) { evLayers.push(L.circleMarker(q, { radius:5, color:'#1a73e8', fillOpacity:1 }).addTo(eventMap)); });
-  if ($('evPts')) $('evPts').textContent = p.length + ' נקודות' + (p.length >= 3 ? ' · ' + evArea(p) + ' דונם' : '');
+  if (evDraw.start) evLayers.push(L.marker(evDraw.start, { icon:pinIcon('🚩') }).addTo(eventMap));
+  if (evDraw.end) evLayers.push(L.marker(evDraw.end, { icon:pinIcon('🏁') }).addTo(eventMap));
+  if ($('evPts')) $('evPts').textContent = p.length + ' נקודות' + (p.length >= 3 ? ' · ' + evArea(p) + ' דונם' : '') +
+    ' · ' + (evDraw.start ? '🚩 ✓' : '🚩 חסר') + ' · ' + (evDraw.end ? '🏁 ✓' : '🏁 חסר');
+  document.querySelectorAll('[data-evmode]').forEach(function (b) { b.classList.toggle('second', b.dataset.evmode !== evDraw.mode); });
 }
 function evArea(p) {   // dunam, flat approximation
   var lat0 = p[0][0], s = 0;
@@ -1482,38 +1536,43 @@ function evArea(p) {   // dunam, flat approximation
   return Math.round(Math.abs(s) / 2 / 1000);
 }
 function evNewView() {
-  evDraw = { pts:[] }; evClear();
+  evDraw = { pts:[], start:null, end:null, mode:'poly' }; evClear();
   $('eventSheet').innerHTML = '<h2 style="margin-bottom:4px">אירוע חדש</h2>' +
-    '<p class="muted" style="margin:0 0 6px">1. לוחצים על המפה נקודה אחרי נקודה מסביב לשטח. <span id="evPts">0 נקודות</span></p>' +
-    '<div style="display:flex;gap:6px"><button class="second small" id="btnEvUndo">ביטול נקודה</button><button class="second small" id="btnEvWipe">מחיקת הגבול</button></div>' +
-    '<p class="muted" style="margin:10px 0 4px">2. שם ותאריך</p>' +
+    '<p class="muted" style="margin:0 0 6px">1. בוחרים מה מסמנים ולוחצים על המפה. <span id="evPts"></span></p>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="small" data-evmode="poly">גבול</button><button class="small second" data-evmode="start">🚩 פתיחה</button>' +
+    '<button class="small second" data-evmode="end">🏁 סיום</button><button class="second small" id="btnEvUndo">ביטול נקודה</button></div>' +
+    '<p class="muted" style="margin:10px 0 4px">2. שם, תאריך ומספר זוגות</p>' +
     '<input type="text" id="evName" placeholder="למשל ביובליץ בן שמן"><input type="date" id="evDate" style="margin-top:6px">' +
-    '<p class="muted" style="margin:10px 0 4px">3. זוגות: כל שורה זוג אחד, שני מיילים עם פסיק ביניהם (אפשר גם מייל אחד)</p>' +
-    '<textarea id="evPairs" rows="6" style="direction:ltr;text-align:left;font-size:15px" placeholder="dana@gmail.com, yossi@gmail.com"></textarea>' +
-    '<label class="check"><input type="checkbox" id="evMail" checked> לשלוח לכל משתתף מייל עם קוד הכניסה וקוד האירוע</label>' +
+    '<input type="number" id="evN" placeholder="כמה זוגות?" inputmode="numeric" style="margin-top:6px">' +
+    '<p class="muted" style="margin:8px 0 0">כל זוג יקבל תא חם ותא קר (בינוני רק אם חסר), במסלול של עד 2 ק"מ מהפתיחה לסיום.</p>' +
     '<button id="btnEvCreate">יצירה והגרלת תאים</button><button class="second" id="btnEvCancel">ביטול</button>';
-  $('btnEvUndo').onclick = function () { evDraw.pts.pop(); evRedraw(); };
-  $('btnEvWipe').onclick = function () { evDraw.pts = []; evRedraw(); };
+  document.querySelectorAll('[data-evmode]').forEach(function (b) { b.onclick = function () { evDraw.mode = b.dataset.evmode; evRedraw(); }; });
+  $('btnEvUndo').onclick = function () { if (evDraw.mode === 'start') evDraw.start = null; else if (evDraw.mode === 'end') evDraw.end = null; else evDraw.pts.pop(); evRedraw(); };
   $('btnEvCancel').onclick = evListView;
   $('btnEvCreate').onclick = evCreate;
-  toast('לחצו על המפה כדי לסמן את הגבול', 5000);
+  evRedraw();
+  toast('לחצו על המפה נקודה אחרי נקודה מסביב לשטח', 5000);
+}
+function evMapClick(e) {
+  if (!evDraw) return;
+  var q = [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)];
+  if (evDraw.mode === 'start') evDraw.start = q; else if (evDraw.mode === 'end') evDraw.end = q; else evDraw.pts.push(q);
+  evRedraw();
 }
 function evCreate() {
-  var pts = evDraw.pts;
-  var pairs = $('evPairs').value.split(/\n+/).map(function (l) { return l.split(/[,;\s]+/).map(function (s) { return s.trim().toLowerCase(); })
-    .filter(function (s) { return s.indexOf('@') > 0; }).slice(0, 2); }).filter(function (p) { return p.length; });
+  var pts = evDraw.pts, n = +$('evN').value;
   if (pts.length < 3) { toast(ERRORS.event_no_polygon); return; }
-  if (!pairs.length) { toast(ERRORS.event_no_pairs); return; }
+  if (!evDraw.start || !evDraw.end) { toast(ERRORS.event_no_start_end); return; }
+  if (!n) { toast(ERRORS.event_no_pairs); return; }
   var cLat = pts.reduce(function (s, p) { return s + p[0]; }, 0) / pts.length, cLon = pts.reduce(function (s, p) { return s + p[1]; }, 0) / pts.length;
   var far = pts.reduce(function (m, p) { return Math.max(m, Math.hypot((p[0] - cLat) * M_LAT, (p[1] - cLon) * mLon(cLat))); }, 0);
   loadModels().then(function (a) {
     var models = (a || []).filter(function (m) { return Math.hypot((m.lat - cLat) * M_LAT, (m.lon - cLon) * mLon(cLat)) < far + 6000; })
       .map(function (m) { return /^R/.test(String(m.f)) ? String(m.f) : 'K' + m.f; });
     if (!models.length) { toast(ERRORS.event_no_cells); return; }
-    var mail = $('evMail').checked;
-    if (!confirm('ליצור את האירוע עם ' + pairs.length + ' זוגות?' + (mail ? '\nכל משתתף יקבל מייל.' : ''))) return;
-    $('btnEvCreate').disabled = true; toast('מגריל תאים...', 60000);
-    api('adminNewEvent', { name:$('evName').value.trim(), date:$('evDate').value, polygon:pts, pairs:pairs, models:models, send_mail:mail })
+    if (!confirm('ליצור את האירוע עם ' + n + ' זוגות?')) return;
+    $('btnEvCreate').disabled = true; toast('מגריל תאים...', 90000);
+    api('adminNewEvent', { name:$('evName').value.trim(), date:$('evDate').value, polygon:pts, start:evDraw.start, end:evDraw.end, n_pairs:n, models:models })
       .then(function (r) { toast('האירוע נוצר', 4000); evList = r.events; api('adminEvents').then(function (all) { evList = all.events; }); evShow(r.events[0]); })
       .catch(function (e) { $('btnEvCreate').disabled = false; toast(errText(e), 7000); });
   });
