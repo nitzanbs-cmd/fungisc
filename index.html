@@ -826,6 +826,7 @@ function drawKit() {
     '<button class="second" id="btnDraw">ערכה חדשה (אחרי האירוע)</button>';
   else if (allDone) html += '<p style="margin-top:10px">סיימת את כל התאים. תודה!</p><button id="btnDraw">ערכה חדשה</button>';
   else if (!eventOnly()) html += '<button class="second small" id="btnOtherKit" style="margin-top:10px">איפה מחפשים היום?</button>';
+  if (ev && !allDone) html += '<button class="second" id="btnNameHere">🗺 מפת האירוע: מה כולם מצאו</button>';   // 1.12: the event map is open from the start
   sheet.innerHTML = html;
   if (allDone) $('btnDraw').onclick = function () { choosing = true; showChoice(); };
   if ($('btnNameHere')) $('btnNameHere').onclick = function () { openResults(ev && ev.code); };
@@ -1485,13 +1486,23 @@ function shroomIcon(fill, size) {   // a mushroom pin: yellow = our finds, green
       '<path d="M15 20 h10 v13 q0 4 -5 4 q-5 0 -5 -4 Z" fill="#f5efe0" stroke="#3b2a12" stroke-width="2"/></svg>' });
 }
 var LV_HE = { species:'מין', genus:'סוג', family:'משפחה' };
-function openResults(code) {
-  $('menu').classList.add('hidden'); show('sResults');
-  if (!resMap) resMap = makeMap('resMap');
-  resLayers.forEach(function (l) { resMap.removeLayer(l); }); resLayers = [];
-  if (resInat) { resMap.removeLayer(resInat); resInat = null; }
-  $('resSheet').innerHTML = '<p class="muted">טוען את התצפיות של כולם...</p>';
-  api('eventResults', { code: code || store('eventCode') || session.event }).then(function (r) {
+// 1.12: the map is open during the event and refreshes itself every minute while it is on screen (new finds and tracks)
+var resTimer = null, resCode = null;
+function openResults(code, quiet) {
+  if (!quiet) {
+    resCode = code || store('eventCode') || session.event;
+    $('menu').classList.add('hidden'); show('sResults');
+    if (!resMap) resMap = makeMap('resMap');
+    if (resInat) { resMap.removeLayer(resInat); resInat = null; }
+    $('resSheet').innerHTML = '<p class="muted">טוען את התצפיות של כולם...</p>';
+    clearInterval(resTimer);
+    resTimer = setInterval(function () {
+      if ($('sResults').classList.contains('hidden')) { clearInterval(resTimer); return; }
+      if (navigator.onLine) openResults(resCode, true);
+    }, 60000);
+  }
+  api('eventResults', { code: resCode }).then(function (r) {
+    resLayers.forEach(function (l) { resMap.removeLayer(l); }); resLayers = [];
     if (!r.open) {
       $('resSheet').innerHTML = '<p>המפה של ' + esc(r.name || 'האירוע') + ' תיפתח בשולחן הפטריות, כשכולם יגיעו.</p><button id="resRetry">בדיקה שוב</button>';
       $('resRetry').onclick = function () { openResults(code); };
@@ -1515,7 +1526,7 @@ function openResults(code) {
         resLayers.push(m); b.extend([o.lat, o.lon]);
       });
     });
-    if (b.isValid()) resMap.fitBounds(b.pad(0.15));
+    if (b.isValid() && !quiet) resMap.fitBounds(b.pad(0.15));
     var named = function (o) { return o.id_name && o.id_name !== '-' ? o.id_name : o.field_name || 'בלי שם'; };
     function showFind(o) {
       resMap.setView([o.lat, o.lon], Math.max(resMap.getZoom(), 17));
@@ -1554,9 +1565,10 @@ function openResults(code) {
         }).catch(function () { toast('iNaturalist לא ענה. נסו שוב כשיש קליטה'); });
     };
     }
+    if (quiet) { if (!$('resBack')) renderList(); return; }   // a refresh: keep the open find card, the view and the iNat choice
     renderList();
     $('resInatChk').checked = true; $('resInatChk').onchange.call($('resInatChk'));   // iNat on by default; the checkbox takes it off the map
-  }).catch(function (e) { $('resSheet').innerHTML = '<p>' + esc(errText(e)) + '</p>'; });
+  }).catch(function (e) { if (!quiet) $('resSheet').innerHTML = '<p>' + esc(errText(e)) + '</p>'; });
 }
 function findPopup(o) {
   var nm = o.id_name && o.id_name !== '-' ? o.id_name : '';
