@@ -89,7 +89,8 @@ a { color: var(--route); }
     <button class="tog" id="tTopo" aria-pressed="false">⛰ טופוגרפיה</button>
     <button class="tog" id="tPlots" aria-pressed="true">▢ חלקות ומסלולים</button>
     <button class="tog" id="tFinds" aria-pressed="true">🍄 פטריות הניטור</button>
-    <button class="tog" id="tInat" aria-pressed="false">● פטריות iNaturalist ליד החלקות</button>
+    <button class="tog" id="tInat" aria-pressed="false">🍄 iNaturalist ליד החלקות</button>
+    <button class="tog" id="tReg" aria-pressed="false">● iNaturalist בגליל העליון ובגולן</button>
     <select id="day" aria-label="סבב"></select>
   </section>
 
@@ -126,10 +127,11 @@ a { color: var(--route); }
       <button class="btn" data-f="tracks">🥾 המסלולים (CSV)</button>
       <button class="btn" data-f="zip">🖼 כל התמונות (ZIP)</button>
       <button class="btn" data-f="inat">🌍 iNaturalist ליד החלקות (CSV)</button>
+      <button class="btn" data-f="reg">🗺 iNaturalist בגליל העליון ובגולן (CSV)</button>
     </div>
     <p class="note" id="dlnote">הקבצים נפתחים באקסל בעברית. ההורדות כוללות את כל הנתונים, בלי קשר לסינון במפה.</p>
   </section>
-  <p class="note">הדף מתעדכן מהאפליקציה: כל ביקור שעלה מופיע כאן. תצלום לוויין: Esri, Maxar, Earthstar Geographics. טופוגרפיה: OpenTopoMap (CC-BY-SA), © OpenStreetMap. iNaturalist: תצפיות ציבוריות של פטריות עד קילומטר מכל חלקה, תמונה רק כשיש לה רישיון שימוש.</p>
+  <p class="note">הדף מתעדכן מהאפליקציה: כל ביקור שעלה מופיע כאן. תצלום לוויין: Esri, Maxar, Earthstar Geographics. טופוגרפיה: OpenTopoMap (CC-BY-SA), © OpenStreetMap. iNaturalist: תצפיות ציבוריות של פטריות. "ליד החלקות" = עד קילומטר מכל חלקה, מתעדכן חי, תמונה רק כשיש לה רישיון שימוש. "בגליל העליון ובגולן" = כל התצפיות באזור (בלי לבנון), קובץ שהוכן מראש ומתעדכן לפי בקשה, בלי תמונות.</p>
 </div>
 <div id="big" role="dialog" aria-label="תמונה מוגדלת"><img alt=""></div>
 
@@ -141,7 +143,7 @@ var WHO = [['ששון', '#f2b01e'], ['יניב', '#e8590c'], ['יסמין', '#d6
 var COLOR = {}; WHO.forEach(function (w) { COLOR[w[0]] = w[1]; });
 var INAT_COLOR = '#39b54a';
 var KIND = { top: 'מלמעלה', under: 'מלמטה', habitat: 'בית גידול' };
-var D = null, view = localStorage.getItem('gg_view') || '', who = '', day = '', inat = null, map, layers = {}, base = {};
+var REG = null, canvas, D = null, view = localStorage.getItem('gg_view') || '', who = '', day = '', inat = null, map, layers = {}, base = {};
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -193,8 +195,8 @@ function initMap() {
   base.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' }).addTo(map);
   base.topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap, SRTM · OpenTopoMap (CC-BY-SA)' });
   layers.plots = L.layerGroup().addTo(map); layers.tracks = L.layerGroup().addTo(map);
-  layers.finds = L.layerGroup().addTo(map); layers.inat = L.layerGroup();
-  ['tTopo', 'tPlots', 'tFinds', 'tInat'].forEach(function (id) {
+  layers.finds = L.layerGroup().addTo(map); layers.inat = L.layerGroup(); layers.reg = L.layerGroup(); canvas = L.canvas({ padding: 0.5 });
+  ['tTopo', 'tPlots', 'tFinds', 'tInat', 'tReg'].forEach(function (id) {
     $(id).onclick = function () { var on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); applyToggles(); };
   });
   $('day').onchange = function () { day = $('day').value; draw(); };
@@ -203,16 +205,19 @@ function initMap() {
 function on(id) { return $(id).getAttribute('aria-pressed') === 'true'; }
 function applyToggles() {
   if (on('tTopo')) { map.removeLayer(base.sat); base.topo.addTo(map); } else { map.removeLayer(base.topo); base.sat.addTo(map); }
-  [['tPlots', 'plots'], ['tPlots', 'tracks'], ['tFinds', 'finds'], ['tInat', 'inat']].forEach(function (x) {
+  [['tReg', 'reg'], ['tPlots', 'plots'], ['tPlots', 'tracks'], ['tFinds', 'finds'], ['tInat', 'inat']].forEach(function (x) {
     if (on(x[0])) layers[x[1]].addTo(map); else map.removeLayer(layers[x[1]]);
   });
   if (on('tInat') && !inat) loadInat();
+  if (on('tReg') && !REG) loadReg();
   legend();
 }
 function legend() {
   var h = '<span>▢ חלקה קבועה</span><span><i style="display:inline-block;width:16px;border-top:3px solid #4dabf7;vertical-align:middle;margin-inline-end:4px"></i>מסלול</span>';
   if (on('tFinds')) WHO.forEach(function (w) { h += '<span>' + shroomSvg(w[1], 15) + ' ' + w[0] + '</span>'; });
-  if (on('tInat')) h += '<span>' + shroomSvg(INAT_COLOR, 15) + ' iNaturalist</span>';
+  if (on('tInat')) h += '<span>' + shroomSvg(INAT_COLOR, 15) + ' iNaturalist ליד החלקות</span>';
+  if (on('tReg')) h += '<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#9be15d;border:1px solid #1b4d0a;margin-inline-end:4px"></i>iNaturalist בגליל העליון ובגולן' +
+    (REG ? ' (' + REG.rows.length + ', נכון ל־' + dayHe(REG.fetched) + ')' : '') + '</span>';
   $('legend').innerHTML = h;
 }
 
@@ -342,6 +347,26 @@ function showInat(i) {
   var im = $('inatImg'); if (im) im.onclick = function () { $('big').querySelector('img').src = im.src; $('big').style.display = 'grid'; };
 }
 
+// ---------- iNaturalist, all of Upper Galilee + Golan (file prepared ahead, no photos) ----------
+var GRADE = { r: 'מחקרית', n: 'צריך זיהוי', c: 'מזדמנת' };
+function loadReg() {
+  REG = { rows: [], fetched: '' };
+  return fetch('inat_region.json').then(function (r) { return r.json(); }).then(function (j) {
+    REG = j; layers.reg.clearLayers();
+    j.rows.forEach(function (r) {
+      L.circleMarker([r[1], r[2]], { renderer: canvas, radius: 4, color: '#1b4d0a', weight: 1, fillColor: '#9be15d', fillOpacity: .85 })
+        .on('click', function () { showReg(r); }).addTo(layers.reg);
+    });
+    legend();
+  }).catch(function () { REG = null; });
+}
+function showReg(r) {
+  $('info').innerHTML = '<h2>' + esc(r[5] || r[4] || 'פטרייה') + '</h2><dl class="kv"><dt>שם מדעי</dt><dd class="ltr"><i>' + esc(r[4]) + '</i></dd><dt>תאריך</dt><dd>' + esc(r[3]) + '</dd>' +
+    '<dt>רמת זיהוי</dt><dd>' + (GRADE[r[7]] || '') + '</dd><dt>אזור</dt><dd>' + (r[8] === 'G' ? 'גולן' : 'גליל עליון') + '</dd></dl>' +
+    '<p><a href="https://www.inaturalist.org/observations/' + (+r[0]) + '" target="_blank" rel="noopener">התצפית ב-iNaturalist, עם התמונות ↗</a></p>';
+  if (window.innerWidth < 900) $('info').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 // ---------- downloads ----------
 function csv(rows) { return '﻿' + rows.map(function (r) { return r.map(function (x) { x = x == null ? '' : String(x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n'); }
 function save(name, data, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: type || 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
@@ -357,6 +382,11 @@ $('dl').onclick = function (e) {
   if (f === 'inat') {
     var go = function () { save('GG_inaturalist_' + stamp() + '.csv', csv([['inat_id', 'near_site', 'date', 'scientific_name', 'common_name', 'quality', 'lat', 'lon', 'url']].concat(inat.map(function (i) { return [i.id, i.site, i.d, i.n, i.he, i.g, i.ll[0], i.ll[1], 'https://www.inaturalist.org/observations/' + i.id]; })))); };
     if (!inat) { $('tInat').setAttribute('aria-pressed', 'true'); applyToggles(); $('dlnote').textContent = 'טוען את iNaturalist… לחצו שוב בעוד רגע.'; } else go();
+  }
+  if (f === 'reg') {
+    var goReg = function () { save('GG_inaturalist_region_' + REG.fetched + '.csv', csv([['inat_id', 'area', 'date', 'scientific_name', 'common_name', 'rank', 'quality', 'lat', 'lon', 'url']]
+      .concat(REG.rows.map(function (r) { return [r[0], r[8] === 'G' ? 'Golan' : 'Upper Galilee', r[3], r[4], r[5], r[6], { r: 'research', n: 'needs_id', c: 'casual' }[r[7]], r[1], r[2], 'https://www.inaturalist.org/observations/' + r[0]]; })))); };
+    if (REG && REG.rows.length) goReg(); else (REG ? Promise.resolve() : loadReg()).then(function () { if (REG && REG.rows.length) goReg(); });
   }
   if (f === 'zip') {
     var list = []; D.obs.forEach(function (o) { o.photos.forEach(function (k) { list.push([o, k]); }); });
