@@ -10,6 +10,7 @@
 <title>funGISc</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <style>
   :root { --green:#2f6b3a; --green2:#e6efe5; --red:#b3261e; --ink:#1d2a20; --muted:#5d6b60;
           --paper:#f6f4ee; --card:#fff; --line:#d9d5c8; }
@@ -142,7 +143,7 @@
   </header>
   <div id="menu" class="card hidden" style="position:absolute;top:52px;left:8px;z-index:2000;width:200px">
     <button class="second small" style="width:100%;margin:4px 0" id="mHistory">ההיסטוריה שלי</button>
-    <button class="second small" style="width:100%;margin:4px 0" id="mName">🍄 מתן שמות לתצפיות</button>
+    <button class="second small" style="width:100%;margin:4px 0" id="mName">🍄 שמות ותיקון תצפיות</button>
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mResults">🗺 מפת האירוע: מה כולם מצאו</button>
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mGuide">איך מצלמים פטרייה</button>
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mAdmin">לוח בקרה</button>
@@ -182,7 +183,7 @@
   <div class="sheet">
     <div id="timer">20:00</div>
     <div id="searchStatus"></div>
-    <div class="muted" style="text-align:center" id="obsCount">0 תצפיות</div>
+    <div class="muted" style="text-align:center;text-decoration:underline;cursor:pointer" id="obsCount">0 תצפיות</div>
     <div id="earlyBox" class="card hidden" style="margin-top:8px;text-align:center"><b id="earlyMsg"></b>
       <div style="display:flex;gap:8px"><button id="btnEarlyEnd" style="flex:1">לסיים</button><button id="btnEarlyGo" class="second" style="flex:1">להמשיך לחפש</button></div></div>
     <button id="btnFinish" class="second">סיום החיפוש</button>
@@ -278,7 +279,9 @@ var MAX_ACCURACY_M = 25;     // poorer fixes never trigger the alert
 var TRACK_EVERY_S  = 2;
 var ALERT_REPEAT_S = 5;
 var PHOTO_MAX_PX   = 1600;
-var SHOTS = [['habitat', 'בית הגידול'], ['top', 'מלמעלה'], ['under', 'מלמטה']];
+var SUBSTRATES = [['soil', 'אדמה'], ['litter', 'שכבת עלים / מחטים'], ['cone', 'אצטרובל'], ['deadwood', 'ענף / עץ רקוב'],
+                  ['livetree', 'עץ חי'], ['dung', 'צואה'], ['moss', 'טחב'], ['other', '✏️ אחר']];
+var SHOTS = [['habitat', 'בית הגידול'], ['top', 'מלמעלה'], ['under', 'מלמטה'], ['foot', 'בסיס הרגל']];
 var COUNTS = [['1', 1], ['2-5', 3], ['6-10', 8], ['עשרות', 20]];
 var TAXA = [['', 'לא יודע/ת'], ['species', 'מין'], ['genus', 'סוג'], ['family', 'משפחה']];
 var HEB_LABELS = 'אבגדהוזחטיכלמנסעפצקרשת';
@@ -341,7 +344,7 @@ var ERRORS = { wrong_code:'הקוד שגוי', code_expired:'עדיין לא נ�
 // English = translate the Hebrew text the page shows (text, placeholders, alerts). Switching reloads the page.
 (function () { var m = location.search.match(/[?&]lang=(en|he)/); if (m) store('lang', m[1]); })();   // a link can set the language: ...?event=BB8984&lang=en
 var LANG = store('lang') === 'en' ? 'en' : 'he';
-var EN = {"📥 תצפיות (אקסל)":"📥 Observations (Excel)","📥 מסלולים (אקסל)":"📥 Tracks (Excel)","📥 תמונות (ZIP)":"📥 Photos (ZIP)","📥 iNaturalist (אקסל)":"📥 iNaturalist (Excel)","עוד אין תמונות":"No photos yet","התמונות ירדו":"The photos were downloaded","ההורדה נכשלה. נסו שוב כשיש קליטה":"The download failed. Try again when you have reception","בשטח: קודם שם הצוות, ואז קוד הזוג שתקבלו שם. עד אז רואים במפה את גבול האירוע, הפתיחה 🚩 והסיום 🏁":"In the field: first the team name, then the pair code you get there. Until then the map shows the event boundary, the start 🚩 and the end 🏁","קוד זוג (מקבלים בשטח)":"Pair code (given in the field)","צריך קוד אירוע וקוד זוג":"You need the event code and the pair code","קוד הזוג לא נכון. מקבלים אותו בשטח":"Wrong pair code. You get it in the field","קוד אירוע (אם קיבלתם)":"Event code (if you got one)","קוד האירוע הוא הכניסה שלך: אין צורך בקוד במייל.":"The event code is your sign-in: no code by email needed.","מספר זוג":"Pair number","קוד אירוע":"Event code","שם הצוות":"Team name","שם היער, למשל ביריה":"Forest name, e.g. Biriya","השלמת את המסלול! 🍄":"You finished the route! 🍄","funGISc · מחפשים פטריות":"funGISc · Looking for fungi","כניסה":"Sign in","מקלידים מייל. משתתפים חדשים נכנסים אחרי אישור של צוות המחקר.":"Type your email. New participants get in after the research team approves them.","המייל שלך":"Your email","שליחה":"Send","הקלידו את קוד הכניסה הקבוע שלך (6 ספרות) מהמייל:":"Type your permanent sign-in code (6 digits) from the email:","שליחת הקוד שוב למייל":"Send the code to my email again","funGISc פותחה על ידי ניצן בר שמואל, מכון שמיר למחקר":"funGISc was developed by Nitzan Bar-Shmuel, Shamir Research Institute","לפני שיוצאים":"Before you go out","הסכמה להשתתפות":"Consent to take part","זהו ניטור של פטריות ביערות ובשטחים פתוחים, במסגרת מחקר של ניצן בר שמואל.":"This is a survey of fungi in forests and open areas, part of research by Nitzan Bar-Shmuel.","מה נאסף:":"What we collect:","המייל שלך, דירוג המקום, התצפיות והתמונות שצילמת, ומסלול ההליכה בזמן החיפוש בתא בלבד (מרגע \"התחלתי\" ועד הסוף).":"your email, your rating of the place, your observations and photos, and your walking track only while you search a cell (from \"I started searching\" to the end).","מה לא נאסף:":"What we do not collect:","מיקום מחוץ לזמן החיפוש, אנשי קשר או כל מידע אחר מהטלפון.":"location outside the search time, contacts, or any other data from your phone.","למה:":"Why:","לבדוק איפה ביער יש יותר פטריות. המייל שלך גלוי לצוות המחקר בלבד.":"to learn where in the forest there are more fungi. Your email is seen only by the research team.","בטיחות:":"Safety:","היציאה ליער היא על אחריותך. הולכים בזהירות, קוטפים פטריות רק לאיסוף מדעי ולפי ההנחיות, לא טועמים פטריות, ולא נכנסים לשטח סגור.":"going out to the forest is at your own risk. Walk carefully, pick fungi only for scientific collection and by the guidelines, never taste fungi, and do not enter closed areas.","קראתי, אני בן/בת 18 ומעלה ומסכים/ה להשתתף.":"I have read this, I am 18 or older, and I agree to take part.","אישור מיקום והמשך":"Allow location and continue","הטלפון ישאל אם לאפשר מיקום. בוחרים \"בזמן השימוש באפליקציה\".":"The phone will ask whether to allow location. Choose \"While using the app\".","התאים שלי":"My cells","טיוטה":"Draft","ממתינים לשליחה":"Waiting to send","ההיסטוריה שלי":"My history","🍄 מתן שמות לתצפיות":"🍄 Name my observations","🗺 מפת האירוע: מה כולם מצאו":"🗺 Event map: what everyone found","איך מצלמים פטרייה":"How to photograph a mushroom","איפה מחפשים היום?":"Where do I search today?","התנתקות":"Sign out","funGISc · ניצן בר שמואל":"funGISc · Nitzan Bar-Shmuel","מכון שמיר למחקר":"Shamir Research Institute","הגעתי לתא":"I reached cell","חזרה":"Back","לפני שמתחילים לחפש":"Before you start searching","במבט ראשון, עד כמה המקום נראה לך טוב לפטריות?":"At first look, how good does this place look for fungi?","5 = מצוין":"5 = excellent","1 = גרוע":"1 = poor","מה הצמחייה בתא?":"What is the vegetation in the cell?","בלחיצה על \"התחלתי\" מתחיל טיימר של":"When you tap \"I started searching\", a timer starts for","דקות. אפשר לחפש בכל התא, ונשמע צליל אם יוצאים ממנו.":"minutes. You can search the whole cell; you will hear a sound if you leave it.","התחלתי לחפש":"I started searching","יצאת מהתא. חזרו פנימה":"You left the cell. Go back in","תצפית חדשה":"New observation","0 תצפיות":"0 observations","לסיים":"Finish","להמשיך לחפש":"Keep searching","סיום החיפוש":"End the search","ביטול":"Cancel","אחורה":"Back","קדימה":"Next","הטיימר והמסלול ממשיכים לרוץ":"The timer and the track keep running","סיכום התא":"Cell summary","חיפשתי ולא מצאתי פטריות · שלח":"I searched and found no fungi · send","לשלוח עכשיו":"Send now","לשלוח אחר כך":"Send later","שמור בטיוטות וחזור":"Save as draft and go back","רענון":"Refresh","מפת האירוע":"Event map","מתן שמות לתצפיות":"Name my observations","מלמעלה":"From above","צילום":"Take photo","סגירה":"Close","הבקשה נשלחה. כשהיא תאושר יגיע אליך מייל עם קוד כניסה.":"Request sent. When it is approved you will get an email with a sign-in code.","מלמטה":"From below","בית הגידול":"Habitat","עשרות":"Dozens","לא יודע/ת":"I don't know","מין":"Species","סוג":"Genus","משפחה":"Family","הקוד שגוי":"Wrong code","עדיין לא נשלח קוד. לחצו שליחה":"No code was sent yet. Tap Send","יותר מדי ניסיונות. לחצו על שליחת הקוד שוב":"Too many tries. Tap \"Send the code to my email again\"","הבקשה עדיין לא אושרה":"The request is not approved yet","צריך להתחבר מחדש":"Please sign in again","הגישה שלך הוגבלה":"Your access was limited","המייל לא תקין":"The email is not valid","אין יער של קק\"ל עד 3 ק\"מ ממך. נסו כשאתם בתוך יער או לידו":"There is no KKL forest within 3 km of you. Try when you are in or near a forest","שרת המפה לא ענה, ולכן לא הוגרלו תאים. נסו שוב בעוד דקה":"The map server did not answer, so no cells were drawn. Try again in a minute","לא נמצא מספיק שטח פתוח לידך":"Not enough open ground near you","אין מיקום GPS":"No GPS location","יש עדיין תאים פתוחים בערכה":"There are still open cells in your kit","אין קליטה כרגע":"No reception right now","לא נמצא תא מתאים להחלפה":"No suitable cell found to replace it","אין ביער הזה מספיק תאים פנויים מהסוג הזה. נסו צומח אחר או \"תפתיע אותי\"":"This forest does not have enough free cells of this type. Try another vegetation or \"Surprise me\"","עוד אין מודל ליער הזה":"There is no model for this forest yet","לא נמצאה קבוצת תאים קרובה. נסו פחות תאים או צומח אחר":"No close group of cells found. Try fewer cells or another vegetation","בדיקת האבטחה נכשלה. נסו שוב בעוד רגע":"The security check failed. Try again in a moment","כאן תלול מדי (צוק). זזים קצת למקום מתון יותר ומנסים שוב":"Too steep here (cliff). Move a little to gentler ground and try again","השטח לידך תלול מדי. נסו ממקום אחר":"The ground near you is too steep. Try from another place","אין אירוע עם הקוד הזה":"There is no event with this code","האירוע הזה כבר נסגר":"This event is already closed","המייל שלך לא ברשימת המשתתפים של האירוע":"Your email is not on the participant list of this event","בשלב הזה האפליקציה פתוחה לך רק לאירוע":"At this stage the app is open to you only for the event","קודם כותבים את שם הצוות":"First type the team name","אין זוג עם המספר הזה באירוע":"There is no pair with this number in the event","שגיאה:":"Error:","הביקור נשלח":"visit sent","ביקורים נשלחו":"visits sent",". ננסה שוב כשתהיה קליטה":". We will try again when there is reception","המיקום חסום. בכרום: ⋮ ← הגדרות ← הגדרות אתרים ← מיקום ← לאפשר לאתר הזה":"Location is blocked. In Chrome: ⋮ → Settings → Site settings → Location → allow this site","יער קק\"ל":"KKL forest","שמורת טבע (רט\"ג)":"Nature reserve (INPA)","התא שלי":"My cell","המיקום שלי":"My location","מחפש מיקום...":"Looking for location...","אין קליטת GPS כרגע. כדאי לצאת לשטח פתוח ולנסות שוב":"No GPS signal right now. Move to open ground and try again","מ'":"m","קווי גובה":"Contour lines","קווי הגובה מופיעים כשמתקרבים במפה":"Contour lines show when you zoom in","זה שטח בניהול רשות הטבע והגנים. בשמורות טבע אסור לרדת מהשבילים, ולכן funGISc לא שולחת לכאן מחפשים.":"This area is managed by the Israel Nature and Parks Authority. In nature reserves you must stay on the trails, so funGISc does not send searchers here.","סוקרים מומחים מגיעים לכאן בתיאום ובאישור מיוחד.":"Expert surveyors come here by arrangement and with special permission.","שטח רט\"ג":"INPA area","פתוח לחיפוש. בשמורת טבע הולכים בזהירות ושומרים על הטבע":"Open for searching. In a nature reserve walk carefully and protect nature","פתוח לסוקרים מומחים בלבד":"Open to expert surveyors only","הרשמה ל":"Sign-up for","אירוע ביובליץ":"BioBlitz event",". אחרי השליחה יגיע קוד כניסה למייל.":". After sending, a sign-in code will arrive by email.","קוד הכניסה נשלח למייל":"The sign-in code was sent to your email","(בדיקה: 123456)":"(test: 123456)",". אפשר לשלוח שוב כהרשמה רגילה":". You can send again as a regular sign-up","להתנתק?":"Sign out?","מוריד את יום השטח...":"Downloading the field day...","יום":"Day","נשמר בטלפון:":"Saved on the phone:","תאים":"cells","יום השטח":"Field day","יום שטח פתוח רק למומחים":"Field day is open to experts only","צוות":"Team","זוג":"Pair","מתחילים ב-🚩, עוברים בתא 1 ובתא 2 (20 דקות חיפוש בכל אחד) ומסיימים ב-🏁. כל אחד מדווח מהטלפון שלו":"Start at 🚩, go through cell 1 and cell 2 (20 minutes of searching in each) and finish at 🏁. Each of you reports from your own phone","(יחד עם":"(together with","🚩 ניווט לנקודת הפתיחה":"🚩 Navigate to the start point","פתיחה":"Start","סיום":"End","רק אם נשאר זמן: תאים בחלקות":"Only if time is left: cells in plots","תא":"Cell","דווח":"reported","⚠ שיפוע תלול, כ-":"⚠ Steep slope, about","°. זהירות":"°. Be careful","ניווט לתא":"Navigate to the cell","הגעתי":"I'm here","⛰ שיפוע מסוכן":"⛰ Dangerous slope","סיבה אחרת":"Other reason","החלפה":"Replace","סיימתם את שני התאים! עכשיו הולכים לנקודת הסיום 🏁":"You finished both cells! Now walk to the end point 🏁","🏁 ניווט לנקודת הסיום":"🏁 Navigate to the end point","🍄 בשולחן הפטריות: המפה של כולם":"🍄 At the mushroom table: everyone's map","ערכה חדשה (אחרי האירוע)":"New kit (after the event)","סיימת את כל התאים. תודה!":"You finished all the cells. Thank you!","ערכה חדשה":"New kit","🌳 אלונים":"🌳 Oaks","🌲 אורנים":"🌲 Pines","🌳🌿 מעורב":"🌳🌿 Mixed","🌿 שיחים":"🌿 Shrubs","🌾 בתה":"🌾 Batha (low scrub)","מחכה למיקום GPS... לחצו על ◎ במפה":"Waiting for GPS location... tap ◎ on the map","אזור כרמל":"Carmel area","לא מצאתי יער עם מודל לידך. אפשר לבחור יער מהרשימה":"I did not find a forest with a model near you. You can pick a forest from the list","רשימת היערות עוד לא נשמרה בטלפון. נסו כשיש קליטה":"The forest list is not saved on the phone yet. Try when you have reception","בחירת יער":"Choose a forest","לא נמצא יער בשם הזה":"No forest with this name","לא מצאתי את גבולות היער":"I could not find the forest boundaries","לשמור את מפת":"Save the map of","לשימוש בלי קליטה? בערך":"for use without reception? About","MB. כדאי בוויפיי.":"MB. Best on Wi-Fi.","שומר מפה...":"Saving map...","נשמר חלקית (":"Partly saved (","חלקים חסרים). נסו שוב כשיש קליטה טובה":"parts missing). Try again with good reception","מפת":"Map of","נשמרה בטלפון":"saved on the phone","איזה צומח?":"Which vegetation?","🎲 תפתיע אותי":"🎲 Surprise me","כמה תאים?":"How many cells?","חם, בינוני וקר בחלקים שווים (לא רואים מי מי).":"Hot, middle and cold in equal parts (you cannot tell which is which).","נתוני הצומח נלקחו מפרויקט VegCover Israel":"Vegetation data from the VegCover Israel project","הגרל תאים":"Draw cells","מגריל תאים...":"Drawing cells...","נוצרו":"Created","תאים. הם שמורים בטלפון וזמינים גם בלי קליטה":"cells. They are saved on the phone and work without reception","חלק מהביקורים עדיין ממתינים לשליחה. שלחו אותם קודם":"Some visits are still waiting to be sent. Send them first","למה להחליף את התא? (למשל: לא נגיש, רחוק מדי, שטח סגור)":"Why replace the cell? (for example: no access, too far, closed area)","התא הוחלף בתא הקרוב ביותר שפחות תלול":"The cell was replaced by the nearest less steep cell","התא הוחלף":"The cell was replaced","לשלוח עכשיו את כל מה שממתין?":"Send everything that is waiting now?","שולח...":"Sending...","🌳 אלונים / רחבי עלים":"🌳 Oaks / broadleaf","🌲 אורנים / מחטנים":"🌲 Pines / conifers","🌳🌲 מעורב":"🌳🌲 Mixed","❓ לא יודע/ת":"❓ I don't know","יש ביקור בתא":"There is a visit to cell","שמור בטיוטות. להתחיל ביקור חדש ולמחוק אותו?":"saved as a draft. Start a new visit and delete it?","⚠ התא תלול (כ-":"⚠ The cell is steep (about","°). הולכים בזהירות, ואם לא בטוח לא נכנסים":"°). Walk carefully, and if it is not safe, do not go in","דיוק GPS":"GPS accuracy","מ' ·":"m ·","בתוך התא":"inside the cell","מ' מחוץ לתא":"m outside the cell","15 דקות בלי פטריות. לסיים את התא?":"15 minutes without fungi. Finish this cell?","17.5 דקות ופחות מ-5 פטריות. לסיים את התא?":"17.5 minutes and fewer than 5 fungi. Finish this cell?","לסיים את החיפוש לפני הזמן?":"Finish the search before the time is up?","צלמו את הפטרייה מלמעלה":"Photograph the mushroom from above","צלמו את הפטרייה מלמטה":"Photograph the mushroom from below","את החלק התחתון של הכובע. לא לקטוף":"the underside of the cap. Do not pick it","צלמו את בית הגידול":"Photograph the habitat","הפטרייה והסביבה שלה, מכמה צעדים":"the mushroom and its surroundings, from a few steps away","כמה פרטים יש כאן?":"How many are here?","יודעים מה זה?":"Do you know what it is?","לא חובה. אם לא יודעים, ממשיכים":"Not required. If you don't know, go on","כובע ברור, מרקם ושוליים":"Clear cap, texture and edge","שימו לב שרואים את הכובע בצורה ברורה, כולל המרקם ושולי הכובע.":"Make sure the cap is clear, including its texture and edge.","רגל, שכבה פורייה והחיבור ביניהן":"Stem, gills or pores, and how they join","שימו לב שרואים את בסיס הרגל, את הרגל ואת השכבה הפורייה, ואת החיבור של השכבה הפורייה לרגל.":"Make sure you see the base of the stem, the stem, the gills or pores, and where they join the stem.","כל הפטרייה והסביבה, ממרחק מטר":"The whole mushroom and its surroundings, from one metre","צלמו ממרחק של כמטר, כך שרואים את כל מבנה הפטרייה: האם היא לבדה, איזה מצע יש סביבה ואיזה צומח.":"Shoot from about one metre, so the whole mushroom shows: is it alone, what substrate and what plants are around it.","בכל תצפית 3 תמונות: מלמעלה, מלמטה ובית הגידול. תמונות טובות מאפשרות לזהות את הפטרייה.":"Each observation has 3 photos: from above, from below and the habitat. Good photos make it possible to identify the mushroom.","1. מלמעלה":"1. From above","2. מלמטה":"2. From below","3. בית הגידול":"3. Habitat","הבא":"Next","הבנתי, לצלם":"Got it, take the photo","הקודם":"Previous","דלג":"Skip","איורים: מתוך \"בין הכובע לרגל\", ניצן בר שמואל":"Illustrations: from \"Bein HaKova LaRegel\", Nitzan Bar-Shmuel","שלב":"Step","מתוך":"of","שמירה":"Save","צילום מחדש":"Retake","📷 לצילום":"📷 Take photo","אי אפשר לצלם, לדלג":"Can't take a photo, skip","לבטל את התצפית?":"Cancel this observation?","תצפיות":"observations","התצפית נשמרה":"Observation saved","הזמן נגמר, אפשר לעזוב את התא.":"Time is up, you can leave the cell.","דקות ·":"minutes ·","נקודות מסלול":"track points","פרטים":"individuals","לא מצאתי · לשלוח אחר כך":"Found nothing · send later","עוד תצפית":"Another observation","נשמר בטיוטות. אפשר לחזור אליו מהכפתור \"טיוטה\"":"Saved as a draft. You can come back to it from the \"Draft\" button","נשמר בטלפון. אפשר לשלוח מהכפתור \"ממתינים לשליחה\"":"Saved on the phone. You can send it from the \"Waiting to send\" button","דירוג":"Rating","לא נמצא כלום":"Nothing found","פרטים ·":"individuals ·","טוען...":"Loading...","ירוק: שלך · סגול: של משתתפים אחרים":"Green: yours · Purple: other participants'","· דירוג":"· rating","עדיין לא נשלחו ביקורים.":"No visits sent yet.","טוען את התצפיות שלך...":"Loading your observations...","לכל תצפית שצילמת: בוחרים רמה וכותבים שם. אפשר לשנות כמה פעמים שרוצים.":"For each observation you photographed: choose a level and write a name. You can change it as often as you like.","תצפיות קיבלו שם":"observations have a name","יש":"There are","ביקורים שעוד ממתינים לשליחה. שלחו אותם (הכפתור \"ממתינים לשליחה\" במסך הראשי) כדי שיופיעו כאן.":"visits still waiting to be sent. Send them (the \"Waiting to send\" button on the main screen) so they show here.","עדיין אין תצפיות שנשלחו.":"No observations sent yet.","תצפית":"Observation","· ביקור":"· visit","· בשטח:":"· in the field:","✓ נשמר":"✓ Saved","כתבו שם, או בחרו \"לא יודע/ת\"":"Write a name, or choose \"I don't know\"","נשמר":"Saved","טוען את התצפיות של כולם...":"Loading everyone's observations...","המפה של":"The map of","האירוע":"the event","תיפתח בשולחן הפטריות, כשכולם יגיעו.":"opens at the mushroom table, when everyone arrives.","בדיקה שוב":"Check again","בלי שם":"No name","→ חזרה לרשימה":"← Back to the list","של":"from","צוותים 🍄 (צהוב). לוחצים על פטרייה כדי לראות תמונות, מיקום ושם. בפטריות שלך אפשר לערוך את השם.":"teams 🍄 (yellow). Tap a mushroom to see photos, location and name. You can edit the name of your own finds.","תצפיות פטריות מ-iNaturalist באזור 🍄 (ירוק)":"Fungi observations from iNaturalist in the area 🍄 (green)","שם":"Name","כמה":"How many","מיקום":"Location","טוען תצפיות מ-iNaturalist...":"Loading iNaturalist observations...","פטרייה":"Mushroom","ב-iNaturalist":"on iNaturalist","תצפיות מ-iNaturalist":"iNaturalist observations","iNaturalist לא ענה. נסו שוב כשיש קליטה":"iNaturalist did not answer. Try again when you have reception","שם:":"Name:","עוד לא ניתן שם":"No name yet","בשטח:":"In the field:","מ')":"m)","הזיהוי שלי":"My identification","שמירת השם":"Save the name","השם נשמר":"The name was saved","🍄 אירוע ביובליץ":"🍄 BioBlitz event","בשטח: קודם שם הצוות, ואז מספר הזוג שקיבלתם":"In the field: first the team name, then the pair number you got","הצטרפות":"Join","🚩 ניווט לנקודת ההתכנסות (חניה)":"🚩 Navigate to the meeting point (parking)","הורדת מפת האירוע (בבית, בוויפיי)":"Download the event map (at home, on Wi-Fi)","המשך ניטור קיים":"Continue existing survey","יש לך תאים פתוחים שעוד לא דווחו":"You have open cells that were not reported yet","המשך לתאים הפתוחים":"Continue to the open cells","האירוע שלי":"My event","מה נמצא לידי":"What is near me","ביער של קק\"ל הקרוב, עד":"in the nearest KKL forest, up to","מטר ממך (אם אין יער קרוב: עד 3 ק\"מ)":"metres from you (if there is no forest near: up to 3 km)","3 תאים אקראיים לידי":"3 random cells near me","זרוק עליי: תא אחד שאני במרכז שלו":"Drop me in: one cell with me at its centre","🟧 שטחים כתומים במפה הם של רשות הטבע והגנים.":"🟧 Orange areas on the map belong to the Nature and Parks Authority.","בשמורות טבע אסור לרדת מהשבילים, ולכן לא מגרילים בהם תאים.":"In nature reserves you must stay on the trails, so no cells are drawn there.","ניטור לפי מודל":"Model-based survey","חלק מהמחקר: תאים שהמודל בחר. אפשר להגריל בבית, והתאים נשמרים בטלפון":"Part of the research: cells the model chose. You can draw them at home, and the cells are saved on the phone","📍 היער שאני בו":"📍 The forest I am in","🔎 בחירת יער מרשימה":"🔎 Choose a forest from a list","הקלידו קוד אירוע":"Type the event code","צריך קוד אירוע ומספר זוג":"You need the event code and a pair number","מחפש את התאים שלכם...":"Looking for your cells...","(זוג":"(pair","): שני תאים מוכנים ושמורים בטלפון":"): two cells ready and saved on the phone","שומר את התאים...":"Saving the cells...","אפשר לזרוק תא מחוץ לשטח הכתום.":"You can drop a cell outside the orange area.","נוצר תא אחד סביבך. את/ה במרכז שלו":"One cell was created around you. You are at its centre","אין יער קק\"ל פתוח עד 3 ק\"מ ממך":"No open KKL forest within 3 km of you","(שטחי רט\"ג לא נכללים, כי שם אסור לרדת מהשבילים)":"(INPA areas are not included, because there you must stay on the trails)",". אפשר \"זרוק עליי\"":". You can use \"Drop me in\"","אין יער ממש לידך, ולכן התאים עד":"There is no forest right next to you, so the cells are up to","ק\"מ ממך":"km from you","נוצרו 3 תאים ביער לידך":"3 cells were created in the forest near you","מחפש יער קרוב...":"Looking for a nearby forest...","המשך של ביקור שלא הסתיים":"Continuation of an unfinished visit","אני":"Me","משתתף":"Participant","או מספר מדויק":"or an exact number","השם, למשל Suillus granulatus":"Name, e.g. Suillus granulatus","שם, למשל Suillus granulatus":"Name, e.g. Suillus granulatus"};
+var EN = {"צלמו את בסיס הרגל":"Photograph the base of the stem","לא חובה. איפה הרגל נכנסת לאדמה או למצע":"Optional. Where the stem enters the soil or substrate","בסיס הרגל והמצע שסביבו":"The stem base and the substrate around it","בסיס הרגל":"Stem base","על מה היא גדלה?":"What is it growing on?","לא חובה":"Optional","דילוג":"Skip","אדמה":"Soil","שכבת עלים / מחטים":"Leaf / needle litter","אצטרובל":"Cone","ענף / עץ רקוב":"Branch / rotting wood","עץ חי":"Living tree","צואה":"Dung","טחב":"Moss","✏️ אחר":"✏️ Other","🌳 אלונים":"🌳 Oaks","🌳🌿 חורש ים תיכוני מעורב":"🌳🌿 Mixed Mediterranean maquis","🌳 אקליפטוסים":"🌳 Eucalyptus","🌳 רחבי עלים אחרים":"🌳 Other broadleaf","🌳🌲 מעורב מחטני ורחבי עלים":"🌳🌲 Mixed conifer and broadleaf","מה יש בתא?":"What grows in the cell?","גוגל מפות":"Google Maps","וייז":"Waze","ניווט לתא:":"Navigate to the cell:","הנ\"צ הועתק":"Coordinates copied","✏️ עריכה":"✏️ Edit","התצפית עודכנה":"Observation updated","התצפיות בביקור":"Observations in this visit","סגירה":"Close","עוד אין תצפיות בביקור הזה":"No observations in this visit yet","שם (לא חובה)":"Name (optional)","🍄 שמות ותיקון תצפיות":"🍄 Names and fixes","מספר פרטים":"Number of individuals","מסך חשוך לחיסכון בסוללה · נגיעה מחזירה":"Dark screen to save battery · tap to wake","המפה מסתובבת איתי":"Map turns with me","המפה מסתובבת לפי הכיוון שלך":"The map turns with your heading","צפון למעלה":"North up","אין מצפן בטלפון הזה, או שלא אושרה הרשאה":"No compass on this phone, or permission was not given","סיימת את כל החלקות של היום. תודה! בסבב הבא (ביום אחר) הן ייפתחו שוב.":"You finished all of today's plots. Thank you! They open again in the next round (another day).","📥 תצפיות (אקסל)":"📥 Observations (Excel)","📥 מסלולים (אקסל)":"📥 Tracks (Excel)","📥 תמונות (ZIP)":"📥 Photos (ZIP)","📥 iNaturalist (אקסל)":"📥 iNaturalist (Excel)","עוד אין תמונות":"No photos yet","התמונות ירדו":"The photos were downloaded","ההורדה נכשלה. נסו שוב כשיש קליטה":"The download failed. Try again when you have reception","בשטח: קודם שם הצוות, ואז קוד הזוג שתקבלו שם. עד אז רואים במפה את גבול האירוע, הפתיחה 🚩 והסיום 🏁":"In the field: first the team name, then the pair code you get there. Until then the map shows the event boundary, the start 🚩 and the end 🏁","קוד זוג (מקבלים בשטח)":"Pair code (given in the field)","צריך קוד אירוע וקוד זוג":"You need the event code and the pair code","קוד הזוג לא נכון. מקבלים אותו בשטח":"Wrong pair code. You get it in the field","קוד אירוע (אם קיבלתם)":"Event code (if you got one)","קוד האירוע הוא הכניסה שלך: אין צורך בקוד במייל.":"The event code is your sign-in: no code by email needed.","מספר זוג":"Pair number","קוד אירוע":"Event code","שם הצוות":"Team name","שם היער, למשל ביריה":"Forest name, e.g. Biriya","השלמת את המסלול! 🍄":"You finished the route! 🍄","funGISc · מחפשים פטריות":"funGISc · Looking for fungi","כניסה":"Sign in","מקלידים מייל. משתתפים חדשים נכנסים אחרי אישור של צוות המחקר.":"Type your email. New participants get in after the research team approves them.","המייל שלך":"Your email","שליחה":"Send","הקלידו את קוד הכניסה הקבוע שלך (6 ספרות) מהמייל:":"Type your permanent sign-in code (6 digits) from the email:","שליחת הקוד שוב למייל":"Send the code to my email again","funGISc פותחה על ידי ניצן בר שמואל, מכון שמיר למחקר":"funGISc was developed by Nitzan Bar-Shmuel, Shamir Research Institute","לפני שיוצאים":"Before you go out","הסכמה להשתתפות":"Consent to take part","זהו ניטור של פטריות ביערות ובשטחים פתוחים, במסגרת מחקר של ניצן בר שמואל.":"This is a survey of fungi in forests and open areas, part of research by Nitzan Bar-Shmuel.","מה נאסף:":"What we collect:","המייל שלך, דירוג המקום, התצפיות והתמונות שצילמת, ומסלול ההליכה בזמן החיפוש בתא בלבד (מרגע \"התחלתי\" ועד הסוף).":"your email, your rating of the place, your observations and photos, and your walking track only while you search a cell (from \"I started searching\" to the end).","מה לא נאסף:":"What we do not collect:","מיקום מחוץ לזמן החיפוש, אנשי קשר או כל מידע אחר מהטלפון.":"location outside the search time, contacts, or any other data from your phone.","למה:":"Why:","לבדוק איפה ביער יש יותר פטריות. המייל שלך גלוי לצוות המחקר בלבד.":"to learn where in the forest there are more fungi. Your email is seen only by the research team.","בטיחות:":"Safety:","היציאה ליער היא על אחריותך. הולכים בזהירות, קוטפים פטריות רק לאיסוף מדעי ולפי ההנחיות, לא טועמים פטריות, ולא נכנסים לשטח סגור.":"going out to the forest is at your own risk. Walk carefully, pick fungi only for scientific collection and by the guidelines, never taste fungi, and do not enter closed areas.","קראתי, אני בן/בת 18 ומעלה ומסכים/ה להשתתף.":"I have read this, I am 18 or older, and I agree to take part.","אישור מיקום והמשך":"Allow location and continue","הטלפון ישאל אם לאפשר מיקום. בוחרים \"בזמן השימוש באפליקציה\".":"The phone will ask whether to allow location. Choose \"While using the app\".","התאים שלי":"My cells","טיוטה":"Draft","ממתינים לשליחה":"Waiting to send","ההיסטוריה שלי":"My history","🍄 מתן שמות לתצפיות":"🍄 Name my observations","🗺 מפת האירוע: מה כולם מצאו":"🗺 Event map: what everyone found","איך מצלמים פטרייה":"How to photograph a mushroom","איפה מחפשים היום?":"Where do I search today?","התנתקות":"Sign out","funGISc · ניצן בר שמואל":"funGISc · Nitzan Bar-Shmuel","מכון שמיר למחקר":"Shamir Research Institute","הגעתי לתא":"I reached cell","חזרה":"Back","לפני שמתחילים לחפש":"Before you start searching","במבט ראשון, עד כמה המקום נראה לך טוב לפטריות?":"At first look, how good does this place look for fungi?","5 = מצוין":"5 = excellent","1 = גרוע":"1 = poor","מה הצמחייה בתא?":"What is the vegetation in the cell?","בלחיצה על \"התחלתי\" מתחיל טיימר של":"When you tap \"I started searching\", a timer starts for","דקות. אפשר לחפש בכל התא, ונשמע צליל אם יוצאים ממנו.":"minutes. You can search the whole cell; you will hear a sound if you leave it.","התחלתי לחפש":"I started searching","יצאת מהתא. חזרו פנימה":"You left the cell. Go back in","תצפית חדשה":"New observation","0 תצפיות":"0 observations","לסיים":"Finish","להמשיך לחפש":"Keep searching","סיום החיפוש":"End the search","ביטול":"Cancel","אחורה":"Back","קדימה":"Next","הטיימר והמסלול ממשיכים לרוץ":"The timer and the track keep running","סיכום התא":"Cell summary","חיפשתי ולא מצאתי פטריות · שלח":"I searched and found no fungi · send","לשלוח עכשיו":"Send now","לשלוח אחר כך":"Send later","שמור בטיוטות וחזור":"Save as draft and go back","רענון":"Refresh","מפת האירוע":"Event map","מתן שמות לתצפיות":"Name my observations","מלמעלה":"From above","צילום":"Take photo","סגירה":"Close","הבקשה נשלחה. כשהיא תאושר יגיע אליך מייל עם קוד כניסה.":"Request sent. When it is approved you will get an email with a sign-in code.","מלמטה":"From below","בית הגידול":"Habitat","עשרות":"Dozens","לא יודע/ת":"I don't know","מין":"Species","סוג":"Genus","משפחה":"Family","הקוד שגוי":"Wrong code","עדיין לא נשלח קוד. לחצו שליחה":"No code was sent yet. Tap Send","יותר מדי ניסיונות. לחצו על שליחת הקוד שוב":"Too many tries. Tap \"Send the code to my email again\"","הבקשה עדיין לא אושרה":"The request is not approved yet","צריך להתחבר מחדש":"Please sign in again","הגישה שלך הוגבלה":"Your access was limited","המייל לא תקין":"The email is not valid","אין יער של קק\"ל עד 3 ק\"מ ממך. נסו כשאתם בתוך יער או לידו":"There is no KKL forest within 3 km of you. Try when you are in or near a forest","שרת המפה לא ענה, ולכן לא הוגרלו תאים. נסו שוב בעוד דקה":"The map server did not answer, so no cells were drawn. Try again in a minute","לא נמצא מספיק שטח פתוח לידך":"Not enough open ground near you","אין מיקום GPS":"No GPS location","יש עדיין תאים פתוחים בערכה":"There are still open cells in your kit","אין קליטה כרגע":"No reception right now","לא נמצא תא מתאים להחלפה":"No suitable cell found to replace it","אין ביער הזה מספיק תאים פנויים מהסוג הזה. נסו צומח אחר או \"תפתיע אותי\"":"This forest does not have enough free cells of this type. Try another vegetation or \"Surprise me\"","עוד אין מודל ליער הזה":"There is no model for this forest yet","לא נמצאה קבוצת תאים קרובה. נסו פחות תאים או צומח אחר":"No close group of cells found. Try fewer cells or another vegetation","בדיקת האבטחה נכשלה. נסו שוב בעוד רגע":"The security check failed. Try again in a moment","כאן תלול מדי (צוק). זזים קצת למקום מתון יותר ומנסים שוב":"Too steep here (cliff). Move a little to gentler ground and try again","השטח לידך תלול מדי. נסו ממקום אחר":"The ground near you is too steep. Try from another place","אין אירוע עם הקוד הזה":"There is no event with this code","האירוע הזה כבר נסגר":"This event is already closed","המייל שלך לא ברשימת המשתתפים של האירוע":"Your email is not on the participant list of this event","בשלב הזה האפליקציה פתוחה לך רק לאירוע":"At this stage the app is open to you only for the event","קודם כותבים את שם הצוות":"First type the team name","אין זוג עם המספר הזה באירוע":"There is no pair with this number in the event","שגיאה:":"Error:","הביקור נשלח":"visit sent","ביקורים נשלחו":"visits sent",". ננסה שוב כשתהיה קליטה":". We will try again when there is reception","המיקום חסום. בכרום: ⋮ ← הגדרות ← הגדרות אתרים ← מיקום ← לאפשר לאתר הזה":"Location is blocked. In Chrome: ⋮ → Settings → Site settings → Location → allow this site","יער קק\"ל":"KKL forest","שמורת טבע (רט\"ג)":"Nature reserve (INPA)","התא שלי":"My cell","המיקום שלי":"My location","מחפש מיקום...":"Looking for location...","אין קליטת GPS כרגע. כדאי לצאת לשטח פתוח ולנסות שוב":"No GPS signal right now. Move to open ground and try again","מ'":"m","קווי גובה":"Contour lines","קווי הגובה מופיעים כשמתקרבים במפה":"Contour lines show when you zoom in","זה שטח בניהול רשות הטבע והגנים. בשמורות טבע אסור לרדת מהשבילים, ולכן funGISc לא שולחת לכאן מחפשים.":"This area is managed by the Israel Nature and Parks Authority. In nature reserves you must stay on the trails, so funGISc does not send searchers here.","סוקרים מומחים מגיעים לכאן בתיאום ובאישור מיוחד.":"Expert surveyors come here by arrangement and with special permission.","שטח רט\"ג":"INPA area","פתוח לחיפוש. בשמורת טבע הולכים בזהירות ושומרים על הטבע":"Open for searching. In a nature reserve walk carefully and protect nature","פתוח לסוקרים מומחים בלבד":"Open to expert surveyors only","הרשמה ל":"Sign-up for","אירוע ביובליץ":"BioBlitz event",". אחרי השליחה יגיע קוד כניסה למייל.":". After sending, a sign-in code will arrive by email.","קוד הכניסה נשלח למייל":"The sign-in code was sent to your email","(בדיקה: 123456)":"(test: 123456)",". אפשר לשלוח שוב כהרשמה רגילה":". You can send again as a regular sign-up","להתנתק?":"Sign out?","מוריד את יום השטח...":"Downloading the field day...","יום":"Day","נשמר בטלפון:":"Saved on the phone:","תאים":"cells","יום השטח":"Field day","יום שטח פתוח רק למומחים":"Field day is open to experts only","צוות":"Team","זוג":"Pair","מתחילים ב-🚩, עוברים בתא 1 ובתא 2 (20 דקות חיפוש בכל אחד) ומסיימים ב-🏁. כל אחד מדווח מהטלפון שלו":"Start at 🚩, go through cell 1 and cell 2 (20 minutes of searching in each) and finish at 🏁. Each of you reports from your own phone","(יחד עם":"(together with","🚩 ניווט לנקודת הפתיחה":"🚩 Navigate to the start point","פתיחה":"Start","סיום":"End","רק אם נשאר זמן: תאים בחלקות":"Only if time is left: cells in plots","תא":"Cell","דווח":"reported","⚠ שיפוע תלול, כ-":"⚠ Steep slope, about","°. זהירות":"°. Be careful","ניווט לתא":"Navigate to the cell","הגעתי":"I'm here","⛰ שיפוע מסוכן":"⛰ Dangerous slope","סיבה אחרת":"Other reason","החלפה":"Replace","סיימתם את שני התאים! עכשיו הולכים לנקודת הסיום 🏁":"You finished both cells! Now walk to the end point 🏁","🏁 ניווט לנקודת הסיום":"🏁 Navigate to the end point","🍄 בשולחן הפטריות: המפה של כולם":"🍄 At the mushroom table: everyone's map","ערכה חדשה (אחרי האירוע)":"New kit (after the event)","סיימת את כל התאים. תודה!":"You finished all the cells. Thank you!","ערכה חדשה":"New kit","🌳 אלונים":"🌳 Oaks","🌲 אורנים":"🌲 Pines","🌳🌿 מעורב":"🌳🌿 Mixed","🌿 שיחים":"🌿 Shrubs","🌾 בתה":"🌾 Batha (low scrub)","מחכה למיקום GPS... לחצו על ◎ במפה":"Waiting for GPS location... tap ◎ on the map","אזור כרמל":"Carmel area","לא מצאתי יער עם מודל לידך. אפשר לבחור יער מהרשימה":"I did not find a forest with a model near you. You can pick a forest from the list","רשימת היערות עוד לא נשמרה בטלפון. נסו כשיש קליטה":"The forest list is not saved on the phone yet. Try when you have reception","בחירת יער":"Choose a forest","לא נמצא יער בשם הזה":"No forest with this name","לא מצאתי את גבולות היער":"I could not find the forest boundaries","לשמור את מפת":"Save the map of","לשימוש בלי קליטה? בערך":"for use without reception? About","MB. כדאי בוויפיי.":"MB. Best on Wi-Fi.","שומר מפה...":"Saving map...","נשמר חלקית (":"Partly saved (","חלקים חסרים). נסו שוב כשיש קליטה טובה":"parts missing). Try again with good reception","מפת":"Map of","נשמרה בטלפון":"saved on the phone","איזה צומח?":"Which vegetation?","🎲 תפתיע אותי":"🎲 Surprise me","כמה תאים?":"How many cells?","חם, בינוני וקר בחלקים שווים (לא רואים מי מי).":"Hot, middle and cold in equal parts (you cannot tell which is which).","נתוני הצומח נלקחו מפרויקט VegCover Israel":"Vegetation data from the VegCover Israel project","הגרל תאים":"Draw cells","מגריל תאים...":"Drawing cells...","נוצרו":"Created","תאים. הם שמורים בטלפון וזמינים גם בלי קליטה":"cells. They are saved on the phone and work without reception","חלק מהביקורים עדיין ממתינים לשליחה. שלחו אותם קודם":"Some visits are still waiting to be sent. Send them first","למה להחליף את התא? (למשל: לא נגיש, רחוק מדי, שטח סגור)":"Why replace the cell? (for example: no access, too far, closed area)","התא הוחלף בתא הקרוב ביותר שפחות תלול":"The cell was replaced by the nearest less steep cell","התא הוחלף":"The cell was replaced","לשלוח עכשיו את כל מה שממתין?":"Send everything that is waiting now?","שולח...":"Sending...","🌳 אלונים / רחבי עלים":"🌳 Oaks / broadleaf","🌲 אורנים / מחטנים":"🌲 Pines / conifers","🌳🌲 מעורב":"🌳🌲 Mixed","❓ לא יודע/ת":"❓ I don't know","יש ביקור בתא":"There is a visit to cell","שמור בטיוטות. להתחיל ביקור חדש ולמחוק אותו?":"saved as a draft. Start a new visit and delete it?","⚠ התא תלול (כ-":"⚠ The cell is steep (about","°). הולכים בזהירות, ואם לא בטוח לא נכנסים":"°). Walk carefully, and if it is not safe, do not go in","דיוק GPS":"GPS accuracy","מ' ·":"m ·","בתוך התא":"inside the cell","מ' מחוץ לתא":"m outside the cell","15 דקות בלי פטריות. לסיים את התא?":"15 minutes without fungi. Finish this cell?","17.5 דקות ופחות מ-5 פטריות. לסיים את התא?":"17.5 minutes and fewer than 5 fungi. Finish this cell?","לסיים את החיפוש לפני הזמן?":"Finish the search before the time is up?","צלמו את הפטרייה מלמעלה":"Photograph the mushroom from above","צלמו את הפטרייה מלמטה":"Photograph the mushroom from below","את החלק התחתון של הכובע. לא לקטוף":"the underside of the cap. Do not pick it","צלמו את בית הגידול":"Photograph the habitat","הפטרייה והסביבה שלה, מכמה צעדים":"the mushroom and its surroundings, from a few steps away","כמה פרטים יש כאן?":"How many are here?","יודעים מה זה?":"Do you know what it is?","לא חובה. אם לא יודעים, ממשיכים":"Not required. If you don't know, go on","כובע ברור, מרקם ושוליים":"Clear cap, texture and edge","שימו לב שרואים את הכובע בצורה ברורה, כולל המרקם ושולי הכובע.":"Make sure the cap is clear, including its texture and edge.","רגל, שכבה פורייה והחיבור ביניהן":"Stem, gills or pores, and how they join","שימו לב שרואים את בסיס הרגל, את הרגל ואת השכבה הפורייה, ואת החיבור של השכבה הפורייה לרגל.":"Make sure you see the base of the stem, the stem, the gills or pores, and where they join the stem.","כל הפטרייה והסביבה, ממרחק מטר":"The whole mushroom and its surroundings, from one metre","צלמו ממרחק של כמטר, כך שרואים את כל מבנה הפטרייה: האם היא לבדה, איזה מצע יש סביבה ואיזה צומח.":"Shoot from about one metre, so the whole mushroom shows: is it alone, what substrate and what plants are around it.","בכל תצפית 3 תמונות: מלמעלה, מלמטה ובית הגידול. תמונות טובות מאפשרות לזהות את הפטרייה.":"Each observation has 3 photos: from above, from below and the habitat. Good photos make it possible to identify the mushroom.","1. מלמעלה":"1. From above","2. מלמטה":"2. From below","3. בית הגידול":"3. Habitat","הבא":"Next","הבנתי, לצלם":"Got it, take the photo","הקודם":"Previous","דלג":"Skip","איורים: מתוך \"בין הכובע לרגל\", ניצן בר שמואל":"Illustrations: from \"Bein HaKova LaRegel\", Nitzan Bar-Shmuel","שלב":"Step","מתוך":"of","שמירה":"Save","צילום מחדש":"Retake","📷 לצילום":"📷 Take photo","אי אפשר לצלם, לדלג":"Can't take a photo, skip","לבטל את התצפית?":"Cancel this observation?","תצפיות":"observations","התצפית נשמרה":"Observation saved","הזמן נגמר, אפשר לעזוב את התא.":"Time is up, you can leave the cell.","דקות ·":"minutes ·","נקודות מסלול":"track points","פרטים":"individuals","לא מצאתי · לשלוח אחר כך":"Found nothing · send later","עוד תצפית":"Another observation","נשמר בטיוטות. אפשר לחזור אליו מהכפתור \"טיוטה\"":"Saved as a draft. You can come back to it from the \"Draft\" button","נשמר בטלפון. אפשר לשלוח מהכפתור \"ממתינים לשליחה\"":"Saved on the phone. You can send it from the \"Waiting to send\" button","דירוג":"Rating","לא נמצא כלום":"Nothing found","פרטים ·":"individuals ·","טוען...":"Loading...","ירוק: שלך · סגול: של משתתפים אחרים":"Green: yours · Purple: other participants'","· דירוג":"· rating","עדיין לא נשלחו ביקורים.":"No visits sent yet.","טוען את התצפיות שלך...":"Loading your observations...","לכל תצפית שצילמת: בוחרים רמה וכותבים שם. אפשר לשנות כמה פעמים שרוצים.":"For each observation you photographed: choose a level and write a name. You can change it as often as you like.","תצפיות קיבלו שם":"observations have a name","יש":"There are","ביקורים שעוד ממתינים לשליחה. שלחו אותם (הכפתור \"ממתינים לשליחה\" במסך הראשי) כדי שיופיעו כאן.":"visits still waiting to be sent. Send them (the \"Waiting to send\" button on the main screen) so they show here.","עדיין אין תצפיות שנשלחו.":"No observations sent yet.","תצפית":"Observation","· ביקור":"· visit","· בשטח:":"· in the field:","✓ נשמר":"✓ Saved","כתבו שם, או בחרו \"לא יודע/ת\"":"Write a name, or choose \"I don't know\"","נשמר":"Saved","טוען את התצפיות של כולם...":"Loading everyone's observations...","המפה של":"The map of","האירוע":"the event","תיפתח בשולחן הפטריות, כשכולם יגיעו.":"opens at the mushroom table, when everyone arrives.","בדיקה שוב":"Check again","בלי שם":"No name","→ חזרה לרשימה":"← Back to the list","של":"from","צוותים 🍄 (צהוב). לוחצים על פטרייה כדי לראות תמונות, מיקום ושם. בפטריות שלך אפשר לערוך את השם.":"teams 🍄 (yellow). Tap a mushroom to see photos, location and name. You can edit the name of your own finds.","תצפיות פטריות מ-iNaturalist באזור 🍄 (ירוק)":"Fungi observations from iNaturalist in the area 🍄 (green)","שם":"Name","כמה":"How many","מיקום":"Location","טוען תצפיות מ-iNaturalist...":"Loading iNaturalist observations...","פטרייה":"Mushroom","ב-iNaturalist":"on iNaturalist","תצפיות מ-iNaturalist":"iNaturalist observations","iNaturalist לא ענה. נסו שוב כשיש קליטה":"iNaturalist did not answer. Try again when you have reception","שם:":"Name:","עוד לא ניתן שם":"No name yet","בשטח:":"In the field:","מ')":"m)","הזיהוי שלי":"My identification","שמירת השם":"Save the name","השם נשמר":"The name was saved","🍄 אירוע ביובליץ":"🍄 BioBlitz event","בשטח: קודם שם הצוות, ואז מספר הזוג שקיבלתם":"In the field: first the team name, then the pair number you got","הצטרפות":"Join","🚩 ניווט לנקודת ההתכנסות (חניה)":"🚩 Navigate to the meeting point (parking)","הורדת מפת האירוע (בבית, בוויפיי)":"Download the event map (at home, on Wi-Fi)","המשך ניטור קיים":"Continue existing survey","יש לך תאים פתוחים שעוד לא דווחו":"You have open cells that were not reported yet","המשך לתאים הפתוחים":"Continue to the open cells","האירוע שלי":"My event","מה נמצא לידי":"What is near me","ביער של קק\"ל הקרוב, עד":"in the nearest KKL forest, up to","מטר ממך (אם אין יער קרוב: עד 3 ק\"מ)":"metres from you (if there is no forest near: up to 3 km)","3 תאים אקראיים לידי":"3 random cells near me","זרוק עליי: תא אחד שאני במרכז שלו":"Drop me in: one cell with me at its centre","🟧 שטחים כתומים במפה הם של רשות הטבע והגנים.":"🟧 Orange areas on the map belong to the Nature and Parks Authority.","בשמורות טבע אסור לרדת מהשבילים, ולכן לא מגרילים בהם תאים.":"In nature reserves you must stay on the trails, so no cells are drawn there.","ניטור לפי מודל":"Model-based survey","חלק מהמחקר: תאים שהמודל בחר. אפשר להגריל בבית, והתאים נשמרים בטלפון":"Part of the research: cells the model chose. You can draw them at home, and the cells are saved on the phone","📍 היער שאני בו":"📍 The forest I am in","🔎 בחירת יער מרשימה":"🔎 Choose a forest from a list","הקלידו קוד אירוע":"Type the event code","צריך קוד אירוע ומספר זוג":"You need the event code and a pair number","מחפש את התאים שלכם...":"Looking for your cells...","(זוג":"(pair","): שני תאים מוכנים ושמורים בטלפון":"): two cells ready and saved on the phone","שומר את התאים...":"Saving the cells...","אפשר לזרוק תא מחוץ לשטח הכתום.":"You can drop a cell outside the orange area.","נוצר תא אחד סביבך. את/ה במרכז שלו":"One cell was created around you. You are at its centre","אין יער קק\"ל פתוח עד 3 ק\"מ ממך":"No open KKL forest within 3 km of you","(שטחי רט\"ג לא נכללים, כי שם אסור לרדת מהשבילים)":"(INPA areas are not included, because there you must stay on the trails)",". אפשר \"זרוק עליי\"":". You can use \"Drop me in\"","אין יער ממש לידך, ולכן התאים עד":"There is no forest right next to you, so the cells are up to","ק\"מ ממך":"km from you","נוצרו 3 תאים ביער לידך":"3 cells were created in the forest near you","מחפש יער קרוב...":"Looking for a nearby forest...","המשך של ביקור שלא הסתיים":"Continuation of an unfinished visit","אני":"Me","משתתף":"Participant","או מספר מדויק":"or an exact number","השם, למשל Suillus granulatus":"Name, e.g. Suillus granulatus","שם, למשל Suillus granulatus":"Name, e.g. Suillus granulatus"};
 var EN_RULES = [
   [/ביובליץ פטריות בן שמן/g, 'Ben Shemen fungi BioBlitz'], [/בדיקה - ביובליץ/g, 'Test - BioBlitz'],
   [/^(\d+) ביקורים נשלחו$/, '$1 visits sent'],
@@ -523,13 +526,57 @@ function startGps() {
   }, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
 }
 
+// ================= compass (8.12 Sasson + students): heading cone and a map that turns with me =================
+var heading = null, compassMaps = [], compassOn = null;
+function screenAngle() { return (screen.orientation && screen.orientation.angle) || window.orientation || 0; }
+function onOrient(e) {
+  var h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;   // iPhone
+  else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;                                           // Android
+  if (h === null) return;
+  h = (h + screenAngle() + 360) % 360;
+  if (heading !== null) { var d = ((h - heading + 540) % 360) - 180; h = (heading + d * 0.3 + 360) % 360; }   // smooth the jitter
+  heading = h;
+  compassMaps.forEach(function (m) {
+    if (lastFix) m._cone.setLatLng([lastFix.lat, lastFix.lon]).addTo(m);
+    if (m._follow) turnMap(m);
+    coneAngle(m);
+  });
+}
+function coneAngle(m) {   // the cone on the screen = heading + how far the map is turned
+  var el = m._cone.getElement && m._cone.getElement(), svg = el && el.querySelector('.cone');
+  if (svg && heading !== null) svg.style.transform = 'rotate(' + Math.round(heading + (m.getBearing ? m.getBearing() : 0)) + 'deg)';
+}
+var lastTurn = 0;
+function turnMap(m) {
+  if (heading === null || !m.setBearing) return;
+  var now = Date.now(); if (now - lastTurn < 250) return; lastTurn = now;
+  var want = (360 - heading) % 360, cur = m.getBearing();
+  if (Math.abs(((want - cur + 540) % 360) - 180) > 3) m.setBearing(want);
+}
+function startCompass() {   // iPhone asks permission once, on a tap
+  if (compassOn) return compassOn;
+  compassOn = new Promise(function (res) {
+    var ask = window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission;
+    (ask ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted')).then(function (p) {
+      if (p !== 'granted') { compassOn = null; res(false); return; }
+      if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient);
+      else window.addEventListener('deviceorientation', onOrient);
+      setTimeout(function () { res(heading !== null || !!ask); if (heading === null && !ask) compassOn = null; }, 1500);
+    }).catch(function () { compassOn = null; res(false); });
+  });
+  return compassOn;
+}
+
 // ================= maps =================
 var homeMap, searchMap, histMap, adminMap, eventMap, resMap;
 function makeMap(id) {
-  var m = L.map(id, { zoomControl:false }).setView([32.66, 34.97], 13);
+  // 8.12 Sasson + students: the field maps turn with the phone (compass button) and with two fingers
+  var turns = id === 'homeMap' || id === 'searchMap';
+  var m = L.map(id, turns && L.Map.prototype.setBearing ? { zoomControl:false, rotate:true, touchRotate:true, rotateControl:false, bearing:0 } : { zoomControl:false }).setView([32.66, 34.97], 13);
   m.attributionControl.setPrefix(false);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-              { maxZoom:20, maxNativeZoom:19, attribution:'Esri, Maxar' }).addTo(m);
+              { maxZoom:20, maxNativeZoom:18, attribution:'Esri, Maxar' }).addTo(m);
   // a filling mushroom in the corner while map tiles load
   var ld = L.DomUtil.create('div', '', m.getContainer());
   ld.style.cssText = 'position:absolute;top:8px;left:8px;z-index:1000;background:rgba(255,255,255,.85);border-radius:50%;padding:4px;display:none;pointer-events:none';
@@ -542,7 +589,7 @@ function makeMap(id) {
   }); }, 0);
   // place names only, on top of the photo
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-              { maxZoom:20, maxNativeZoom:19 }).addTo(m);
+              { maxZoom:20, maxNativeZoom:18 }).addTo(m);   // 8.12 Sasson: z19 is 'Map data not yet available' in parts of the Golan; z18 is stretched instead
   // legend behind an arrow: areas, my cell, north arrow and scale
   var Legend = L.Control.extend({ options:{ position:'bottomleft' }, onAdd:function () {
     var d = L.DomUtil.create('div', 'legend');
@@ -563,9 +610,32 @@ function makeMap(id) {
   lg.getContainer().querySelector('.lgScale').appendChild(sc.getContainer());
   m._me = L.circleMarker([0, 0], { radius:7, color:'#fff', weight:2, fillColor:'#1a73e8', fillOpacity:1 });
   m._acc = L.circle([0, 0], { radius:1, color:'#1a73e8', weight:1, fillOpacity:.12, interactive:false });
+  // the 'flashlight': a cone from my dot to where the phone points (only once the compass is on)
+  m._cone = L.marker([0, 0], { icon:L.divIcon({ className:'', iconSize:[90, 90], iconAnchor:[45, 45],
+    html:'<svg class="cone" width="90" height="90" viewBox="0 0 90 90" style="transition:transform .2s"><defs><radialGradient id="cg' + id + '" cx="45" cy="45" r="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1a73e8" stop-opacity=".75"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M45 45 L27 4 A45 45 0 0 1 63 4 Z" fill="url(#cg' + id + ')"/></svg>' }),
+    interactive:false, zIndexOffset:-10 });
   fixListeners.push(function (f) {
     m._me.setLatLng([f.lat, f.lon]).addTo(m); m._acc.setLatLng([f.lat, f.lon]).setRadius(f.acc).addTo(m);
+    if (heading !== null) m._cone.setLatLng([f.lat, f.lon]).addTo(m);
   });
+  if (turns && m.setBearing) {   // compass button: 1st tap = turn the map with me, next tap = north up again
+    var Comp = L.Control.extend({ options:{ position:'bottomright' }, onAdd:function () {
+      var b = L.DomUtil.create('button', 'locate'); b.innerHTML = '🧭'; b.title = 'המפה מסתובבת איתי';
+      L.DomEvent.disableClickPropagation(b);
+      b.onclick = function () {
+        startCompass().then(function (ok) {
+          if (!ok) { toast('אין מצפן בטלפון הזה, או שלא אושרה הרשאה', 6000); return; }
+          m._follow = !m._follow; b.style.background = m._follow ? '#1a73e8' : ''; b.style.color = m._follow ? '#fff' : '';
+          if (!m._follow) m.setBearing(0); else { turnMap(m); if (lastFix) m.setView([lastFix.lat, lastFix.lon], Math.max(m.getZoom(), 18)); }
+          toast(m._follow ? 'המפה מסתובבת לפי הכיוון שלך' : 'צפון למעלה', 3000);
+        });
+      };
+      return b;
+    } });
+    new Comp().addTo(m);
+    m.on('rotate', function () { coneAngle(m); });   // turned by hand with two fingers
+  }
+  compassMaps.push(m);
   // button: back to my position
   var Locate = L.Control.extend({ options:{ position:'bottomright' }, onAdd:function () {
     var b = L.DomUtil.create('button', 'locate'); b.innerHTML = '◎'; b.title = 'המיקום שלי';
@@ -812,6 +882,18 @@ function loadKit() {
       kit = r; store('kit', r); drawKit(); })
     .catch(function () { /* offline: keep the kit stored on the phone */ });
 }
+// 8.12 Sasson: Waze next to Google Maps, and the coordinates with a copy button (Google is off at some points)
+function navLinks(lat, lon, walk) {
+  var ll = (+lat).toFixed(6) + ',' + (+lon).toFixed(6);
+  return '<a href="https://www.google.com/maps/dir/?api=1' + (walk ? '&travelmode=walking' : '') + '&destination=' + ll + '" target="_blank">גוגל מפות</a> · ' +
+    '<a href="https://waze.com/ul?ll=' + ll + '&navigate=yes" target="_blank">וייז</a> · ' +
+    '<button type="button" class="small second" data-copy="' + ll + '" style="width:auto;display:inline-block;padding:2px 8px;margin:0">📋 <span dir="ltr">' + ll + '</span></button>';
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-copy]'); if (!b) return;
+  var s = b.getAttribute('data-copy');
+  (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(function () { toast('הנ"צ הועתק'); }, function () { prompt('הנ"צ:', s); });
+});
 function drawKit() {
   if (choosing) { showChoice(); return; }
   kitLayers.forEach(function (l) { homeMap.removeLayer(l); }); kitLayers = [];
@@ -826,7 +908,7 @@ function drawKit() {
       '<br><span class="muted">מתחילים ב-🚩, עוברים בתא 1 ובתא 2 (20 דקות חיפוש בכל אחד) ומסיימים ב-🏁. כל אחד מדווח מהטלפון שלו' +
       (ev.partner ? ' (יחד עם ' + esc(ev.partner) + ')' : '') + '</span>' +
       (ev.start && !kit.cells.some(function (c) { return visitedIds[c.id] || c.done; })
-        ? '<br><a href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + ev.start[0] + ',' + ev.start[1] + '" target="_blank">🚩 ניווט לנקודת הפתיחה</a>' : '') + '</div>';
+        ? '<br>🚩 ניווט לנקודת הפתיחה: ' + navLinks(ev.start[0], ev.start[1], true) : '') + '</div>';
     var route = [];
     if (ev.start) { route.push(ev.start); kitLayers.push(L.marker(ev.start, { icon:pinIcon('🚩') }).bindTooltip('פתיחה').addTo(homeMap)); bounds.extend(ev.start); }
     kit.cells.forEach(function (c) { route.push(c.center); });
@@ -843,8 +925,7 @@ function drawKit() {
     html += '<div class="cellrow"><div class="num" style="' + (done ? 'background:#888' : '') + '">' + (kit.expert_day ? c.walk : i + 1) + '</div>' +
       '<div class="grow">תא ' + name + (done ? ' · <span class="muted">דווח</span>' : '') +
       (c.slope >= STEEP_DEG ? '<br><span style="color:#b3261e;font-weight:700">⚠ שיפוע תלול, כ-' + Math.round(c.slope) + '°. זהירות</span>' : '') +
-      '<br><a href="https://www.google.com/maps/dir/?api=1&destination=' + c.center[0] + ',' + c.center[1] +
-      '" target="_blank">ניווט לתא</a></div>' +
+      '<br>ניווט לתא: ' + navLinks(c.center[0], c.center[1]) + '</div>' +
       (done ? '' : (kit.expert_day || kit.event) ? '<button class="small" data-go="' + i + '">הגעתי</button>' : repFor === c.id
         ? '<button class="small" data-rs="' + c.id + '">⛰ שיפוע מסוכן</button>' +
           '<button class="small second" data-ro="' + c.id + '">סיבה אחרת</button>' +
@@ -854,14 +935,15 @@ function drawKit() {
   });
   var allDone = kit.cells.every(function (c) { return visitedIds[c.id] || c.done; });
   if (allDone && ev && ev.end) html += '<p style="margin-top:10px">סיימתם את שני התאים! עכשיו הולכים לנקודת הסיום 🏁</p>' +
-    '<a href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + ev.end[0] + ',' + ev.end[1] + '" target="_blank"><button>🏁 ניווט לנקודת הסיום</button></a>' +
+    '<p>🏁 ניווט לנקודת הסיום: ' + navLinks(ev.end[0], ev.end[1], true) + '</p>' +
     '<button class="second" id="btnNameHere">🍄 בשולחן הפטריות: המפה של כולם</button>' +
     '<button class="second" id="btnDraw">ערכה חדשה (אחרי האירוע)</button>';
+  else if (allDone && kit.fixed) html += '<p style="margin-top:10px">סיימת את כל החלקות של היום. תודה! בסבב הבא (ביום אחר) הן ייפתחו שוב.</p>';
   else if (allDone) html += '<p style="margin-top:10px">סיימת את כל התאים. תודה!</p><button id="btnDraw">ערכה חדשה</button>';
   else if (!eventOnly()) html += '<button class="second small" id="btnOtherKit" style="margin-top:10px">איפה מחפשים היום?</button>';
   if (ev && !allDone) html += '<button class="second" id="btnNameHere">🗺 מפת האירוע: מה כולם מצאו</button>';   // 1.12: the event map is open from the start
   sheet.innerHTML = html;
-  if (allDone) $('btnDraw').onclick = function () { choosing = true; showChoice(); };
+  if (allDone && $('btnDraw')) $('btnDraw').onclick = function () { choosing = true; showChoice(); };
   if ($('btnNameHere')) $('btnNameHere').onclick = function () { openResults(ev && ev.code); };
   if (allDone && eventOnly() && $('btnDraw')) $('btnDraw').classList.add('hidden');   // event people: nothing else is open
   else if ($('btnOtherKit')) $('btnOtherKit').onclick = function () { choosing = true; showChoice(); };
@@ -870,7 +952,9 @@ function drawKit() {
   sheet.querySelectorAll('[data-rs]').forEach(function (b) { b.onclick = function () { replaceCell(b.dataset.rs, 'slope'); }; });
   sheet.querySelectorAll('[data-ro]').forEach(function (b) { b.onclick = function () { replaceCell(b.dataset.ro); }; });
   sheet.querySelectorAll('[data-rc]').forEach(function (b) { b.onclick = function () { repFor = null; drawKit(); }; });
-  if (bounds.isValid()) homeMap.fitBounds(bounds.pad(0.3));
+  // 8.12 Sasson: the map jumped back to the overview on every redraw; now it fits only when the kit changes
+  var fitKey = (kit.kit_no || '') + '|' + kit.cells.map(function (c) { return c.id; }).join(',');
+  if (bounds.isValid() && homeMap._fitKey !== fitKey) { homeMap._fitKey = fitKey; homeMap.fitBounds(bounds.pad(0.3)); }
 }
 // ---- model kits: Carmel model, or the country model per KKL forest (models_index.json, no hidden levels in it) ----
 // vegetation (VegCover Israel 2023/24, Unterman, Levin & Moses, Hebrew University; app by Keren Gold)
@@ -1023,8 +1107,10 @@ $('btnOutbox').onclick = function () {
 
 // ================= 4. arrival =================
 var visit = null;   // the visit in progress
-var VEG_SEEN = [['broadleaf', '🌳 אלונים / רחבי עלים'], ['conifer', '🌲 אורנים / מחטנים'], ['mixed', '🌳🌲 מעורב'],
-                ['shrubs', '🌿 שיחים'], ['batha', '🌾 בתה'], ['unknown', '❓ לא יודע/ת']];
+// 8.12 Sasson: oaks, eucalyptus and maquis apart; 'other' with free text (saved as other:text)
+var VEG_SEEN = [['oak', '🌳 אלונים'], ['maquis', '🌳🌿 חורש ים תיכוני מעורב'], ['eucalyptus', '🌳 אקליפטוסים'], ['broadleaf', '🌳 רחבי עלים אחרים'],
+                ['conifer', '🌲 אורנים / מחטנים'], ['mixed', '🌳🌲 מעורב מחטני ורחבי עלים'],
+                ['shrubs', '🌿 שיחים'], ['batha', '🌾 בתה'], ['other', '✏️ אחר'], ['unknown', '❓ לא יודע/ת']];
 function arrive(cell, num) {
   var d = draftMem;
   if (d && d.parked && !confirm('יש ביקור בתא ' + d.num + ' שמור בטיוטות. להתחיל ביקור חדש ולמחוק אותו?')) return;
@@ -1046,13 +1132,17 @@ function arrive(cell, num) {
   var vs = $('vegSeen'); vs.innerHTML = '';
   VEG_SEEN.forEach(function (v) {
     var b = document.createElement('button'); b.type = 'button'; b.textContent = v[1];
-    b.onclick = function () { visit.veg = v[0]; vs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('btnStart').disabled = !visit.quality; };
+    b.onclick = function () {
+      if (v[0] === 'other') { var w = prompt('מה יש בתא?', ''); if (!w || !w.trim()) return; visit.veg = 'other:' + w.trim().slice(0, 50); }
+      else visit.veg = v[0];
+      vs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('btnStart').disabled = !visit.quality; };
     vs.appendChild(b);
   });
   $('btnStart').disabled = true;
   show('sArrive'); $('menu').classList.add('hidden');
 }
 $('btnArriveBack').onclick = goHome;
+$('obsCount').onclick = function () { obsListSheet(); };
 
 // ================= 5. search =================
 var audio = null, wakeLock = null, tick = null, endTime = 0, running = false;
@@ -1122,6 +1212,27 @@ function keepAwake() {
   if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(function (w) { wakeLock = w; }).catch(function () {});
 }
 document.addEventListener('visibilitychange', function () { if (running && document.visibilityState === 'visible') keepAwake(); });
+// 8.12 Sasson: sounds stop when the phone screen is turned off (a web page cannot ring then). So the screen stays on,
+// and after 30 s without a touch during a search it turns black (OLED screens use almost no power on black); a tap
+// brings it back. It never covers a leaving-the-cell alert, the stop offer, an observation or the camera.
+var DIM_AFTER_MS = 30000, lastTouch = Date.now();
+var dimBox = document.createElement('div');
+dimBox.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#000;color:#333;display:none;align-items:center;justify-content:center;flex-direction:column;font-size:15px;text-align:center';
+dimBox.innerHTML = '<div id="dimTimer" style="font-size:42px;color:#444;font-variant-numeric:tabular-nums"></div><div style="margin-top:8px">מסך חשוך לחיסכון בסוללה · נגיעה מחזירה</div>';
+document.body.appendChild(dimBox);
+function undim() { lastTouch = Date.now(); dimBox.style.display = 'none'; }
+var swallowUntil = 0;   // the tap that wakes the screen does not also press what is under it
+['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) { if (dimBox.style.display !== 'none') { swallowUntil = Date.now() + 600; e.preventDefault(); e.stopPropagation(); } undim(); }, { capture:true, passive:false });
+});
+['click', 'pointerup', 'touchend'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) { if (Date.now() < swallowUntil) { e.preventDefault(); e.stopPropagation(); } }, { capture:true, passive:false });
+});
+setInterval(function () {
+  var busy = !running || isOutside || !$('earlyBox').classList.contains('hidden') || $('sSearch').classList.contains('hidden') || document.visibilityState !== 'visible';
+  if (busy) { if (dimBox.style.display !== 'none') undim(); return; }
+  if (Date.now() - lastTouch > DIM_AFTER_MS) { dimBox.style.display = 'flex'; $('dimTimer').textContent = $('timer').textContent; }
+}, 1000);
 
 $('btnStart').onclick = function () {
   audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
@@ -1214,17 +1325,20 @@ var STEPS = [   // 8.12 (students' request): habitat first - you see the mushroo
   { kind:'photo', shot:'habitat', title:'צלמו את בית הגידול', note:'הפטרייה והסביבה שלה, מכמה צעדים' },
   { kind:'photo', shot:'top',     title:'צלמו את הפטרייה מלמעלה' },
   { kind:'photo', shot:'under',   title:'צלמו את הפטרייה מלמטה', note:'את החלק התחתון של הכובע. לא לקטוף' },
+  { kind:'photo', shot:'foot',    title:'צלמו את בסיס הרגל', note:'לא חובה. איפה הרגל נכנסת לאדמה או למצע' },   // 8.12 Sasson
   { kind:'count', title:'כמה פרטים יש כאן?' },
+  { kind:'substrate', title:'על מה היא גדלה?', note:'לא חובה' },   // 8.12 Sasson
   { kind:'taxon', title:'יודעים מה זה?', note:'לא חובה. אם לא יודעים, ממשיכים' }
 ];
 // ---- how to photograph a mushroom (illustrations from Nitzan's guide "בין הכובע לרגל") ----
 var TIPS = {
   top:     { s:'כובע ברור, מרקם ושוליים', l:'שימו לב שרואים את הכובע בצורה ברורה, כולל המרקם ושולי הכובע.' },
   under:   { s:'רגל, שכבה פורייה והחיבור ביניהן', l:'שימו לב שרואים את בסיס הרגל, את הרגל ואת השכבה הפורייה, ואת החיבור של השכבה הפורייה לרגל.' },
+  foot:    { s:'בסיס הרגל והמצע שסביבו', l:'צלמו מקרוב את בסיס הרגל ואת המקום שבו היא יוצאת מהאדמה או מהמצע.' },
   habitat: { s:'כל הפטרייה והסביבה, ממרחק מטר', l:'צלמו ממרחק של כמטר, כך שרואים את כל מבנה הפטרייה: האם היא לבדה, איזה מצע יש סביבה ואיזה צומח.' }
 };
 var GUIDE = [
-  { img:['guide/intro.jpg'], t:'איך מצלמים פטרייה', x:'בכל תצפית 3 תמונות: בית הגידול, מלמעלה ומלמטה. תמונות טובות מאפשרות לזהות את הפטרייה.' },
+  { img:['guide/intro.jpg'], t:'איך מצלמים פטרייה', x:'בכל תצפית 3 תמונות: בית הגידול, מלמעלה ומלמטה, ואם אפשר גם בסיס הרגל. תמונות טובות מאפשרות לזהות את הפטרייה.' },
   { img:['guide/habitat.jpg'], t:'1. בית הגידול', x:TIPS.habitat.l },
   { img:['guide/top.jpg'], t:'2. מלמעלה', x:TIPS.top.l },
   { img:['guide/under1.jpg', 'guide/under2.jpg'], t:'3. מלמטה', x:TIPS.under.l }
@@ -1290,6 +1404,22 @@ function renderStep(autoCamera) {
     $('countExact').oninput = function () { var n = parseInt(this.value, 10); obs.count = n > 0 ? n : null; obs.countLabel = null;
       body.querySelectorAll('[data-n]').forEach(function (b) { b.classList.remove('on'); }); ok.disabled = !obs.count; };
     ok.disabled = !obs.count;
+  } else if (s.kind === 'substrate') {   // 8.12 Sasson: what it grows on; one choice or none (skip)
+    var cur = String(obs.substrate || '');
+    body.innerHTML = note + '<div class="chips" style="justify-content:center">' + SUBSTRATES.map(function (x) {
+      var on = x[0] === 'other' ? /^other:/.test(cur) : cur === x[0];
+      return '<button data-sb="' + x[0] + '" style="font-size:18px;padding:12px 16px" class="' + (on ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      (/^other:/.test(cur) ? '<p class="muted" style="text-align:center">' + esc(cur.slice(6)) + '</p>' : '');
+    body.querySelectorAll('[data-sb]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.sb;
+        if (k === 'other') { var w = prompt('על מה היא גדלה?', /^other:/.test(cur) ? cur.slice(6) : ''); if (!w || !w.trim()) return; obs.substrate = 'other:' + w.trim().slice(0, 50); }
+        else obs.substrate = cur === k ? '' : k;
+        renderStep();
+      };
+    });
+    ok.disabled = false;
+    ok.textContent = obs.substrate ? (LANG === 'en' ? '→' : '←') : 'דילוג';
   } else {
     body.innerHTML = note + '<div class="chips" style="justify-content:center">' + TAXA.map(function (t) {
       return '<button data-t="' + t[0] + '" style="font-size:20px;padding:12px 18px" class="' +
@@ -1384,7 +1514,7 @@ function showEnd(timeUp) {
   $('endCards').innerHTML = visit.observations.map(function (o) {
     return '<div class="card"><b>' + esc(o.label) + '</b>' +
       (o.taxon_level ? ' <span class="muted">(' + { species:'מין', genus:'סוג', family:'משפחה' }[o.taxon_level] + ')</span>' : '') +
-      ' · ' + (o.countLabel || o.count) + ' פרטים<div class="thumbs">' +
+      ' · ' + (o.countLabel || o.count) + ' פרטים <button type="button" class="small second" data-edit="' + o.obs_id + '" style="width:auto;display:inline-block;padding:2px 10px;margin:0">✏️ עריכה</button><div class="thumbs">' +
       SHOTS.map(function (s) { return o.photos[s[0]] ? '<img src="' + o.photos[s[0]] + '">' : ''; }).join('') + '</div></div>';
   }).join('');
   var none = visit.observations.length === 0;
@@ -1393,6 +1523,30 @@ function showEnd(timeUp) {
   $('btnSendLater').textContent = none ? 'לא מצאתי · לשלוח אחר כך' : 'לשלוח אחר כך';
   if (!none) $('endCards').insertAdjacentHTML('beforeend', '<button class="second" id="btnMore">עוד תצפית</button>');
   if (!none) $('btnMore').onclick = function () { $('btnPlus').onclick(); };
+  $('endCards').querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { editLocalObs(b.dataset.edit, function () { showEnd(false); }); }; });
+}
+// 8.12 Sasson: fix an observation already saved in this visit (more individuals seen a moment later, a name)
+function editLocalObs(id, after) {
+  var o = visit.observations.filter(function (x) { return x.obs_id === id; })[0]; if (!o) return;
+  var n = prompt('כמה פרטים? (עכשיו: ' + (o.countLabel || o.count) + ')', o.count);
+  if (n === null) return;
+  n = parseInt(n, 10); if (n > 0 && n !== o.count) { o.count = n; o.countLabel = null; }
+  var nm = prompt('שם (לא חובה)', o.taxon_name || '');
+  if (nm !== null && nm.trim() !== (o.taxon_name || '')) { o.taxon_name = nm.trim(); o.taxon_level = o.taxon_name ? (o.taxon_level || 'species') : ''; if (o.taxon_name) o.label = o.taxon_name; }
+  saveDraft(); toast('התצפית עודכנה'); if (after) after();
+}
+function obsListSheet() {   // during the search: tap the observation count to see and fix them
+  if (!visit || !visit.observations.length) { toast('עוד אין תצפיות בביקור הזה'); return; }
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.5);display:flex;align-items:flex-end';
+  box.innerHTML = '<div style="background:#fbf6ea;width:100%;max-height:70vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px;direction:rtl">' +
+    '<h3 style="margin:0 0 8px">התצפיות בביקור</h3>' + visit.observations.map(function (o) {
+      return '<div class="cellrow"><div class="grow"><b>' + esc(o.label) + '</b> · ' + (o.countLabel || o.count) + ' פרטים</div>' +
+        '<button class="small second" data-e="' + o.obs_id + '">✏️ עריכה</button></div>'; }).join('') +
+    '<button class="second" id="olClose">סגירה</button></div>';
+  document.body.appendChild(box);
+  box.querySelector('#olClose').onclick = function () { box.remove(); };
+  box.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { box.remove(); editLocalObs(b.dataset.e, obsListSheet); }; });
 }
 $('btnNothing').onclick = function () { $('btnSendNow').onclick(); };
 $('btnPark').onclick = function () {   // nothing is deleted: the visit waits in drafts
@@ -1408,7 +1562,7 @@ function packVisit(auto) {
     visit:{ visit_id:visit.visit_id, cell_id:visit.cell.id, quality:visit.quality, veg:visit.veg || '', start:visit.start, end:visit.end },
     observations:visit.observations.map(function (o) {
       return { obs_id:o.obs_id, t:o.t, lat:o.lat, lon:o.lon, acc:o.acc, count:o.count,
-               taxon_level:o.taxon_level, taxon_name:o.taxon_name, label:o.label, photos:o.photos };
+               taxon_level:o.taxon_level, taxon_name:o.taxon_name, label:o.label, substrate:o.substrate || '', photos:o.photos };
     }),
     track:visit.track
   };
@@ -1437,7 +1591,7 @@ function photoViewer(obsId, kinds, caption) {
     api('photo', { obs_id:obsId, kind:kind }).then(function (r) { v.querySelector('#pvImg').src = 'data:image/jpeg;base64,' + r.data; })
       .catch(function (e) { toast(errText(e)); });
   }
-  var names = { top:'מלמעלה', under:'מלמטה', habitat:'בית הגידול' };
+  var names = { top:'מלמעלה', under:'מלמטה', habitat:'בית הגידול', foot:'בסיס הרגל' };
   v.querySelector('#pvKinds').innerHTML = kinds.map(function (k) { return '<button data-k="' + k + '">' + names[k] + '</button>'; }).join('');
   v.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { load(b.dataset.k); }; });
   if (kinds.length) load(kinds[0]);
@@ -1505,6 +1659,7 @@ function openNaming() {
           '<div class="chips" data-lv="' + i + '">' + NAME_LEVELS.map(function (l) {
             return '<button type="button" data-v="' + l[0] + '" class="' + (l[0] === lv ? 'on' : '') + '">' + l[1] + '</button>'; }).join('') + '</div>' +
           '<input type="text" data-nm="' + i + '" placeholder="השם, למשל Suillus granulatus" value="' + esc(o.id_name || o.taxon_name || '') + '" style="direction:ltr;text-align:left">' +
+          '<label class="muted" style="display:block;margin-top:6px">מספר פרטים <input type="number" min="1" inputmode="numeric" data-cn="' + i + '" value="' + esc(o.count_fix || o.count) + '" style="width:90px;display:inline-block"></label>' +
           '<button class="small" data-save="' + i + '" style="margin-top:6px">שמירה</button></div>';
       }).join('');
     obs.forEach(function (o, i) {
@@ -1521,7 +1676,9 @@ function openNaming() {
         var on = lvBox.querySelector('button.on'), name = box.querySelector('[data-nm="' + i + '"]').value.trim();
         var level = on ? on.dataset.v : '';
         if (!name && level) { toast('כתבו שם, או בחרו "לא יודע/ת"'); return; }
-        api('nameObs', { obs_id:o.obs_id, level:level, name:name }).then(function () {
+        var cn = parseInt(box.querySelector('[data-cn="' + i + '"]').value, 10), cnt = cn > 0 && String(cn) !== String(o.count_fix || o.count) ? cn : '';
+        api('nameObs', { obs_id:o.obs_id, level:level, name:name, count:cnt }).then(function () {
+          if (cnt) o.count_fix = cnt;
           if (!(o.id_name || o.id_level)) { named++; $('nameCount').textContent = named + ' מתוך ' + obs.length + ' תצפיות קיבלו שם'; }
           o.id_name = name || '-'; o.id_level = level;
           box.querySelector('[data-st="' + i + '"]').textContent = '✓ נשמר';
