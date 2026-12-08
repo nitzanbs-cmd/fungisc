@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ניטור גליל גולן: תוצאות</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Secular+One&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+/* the team's running results sheet for the fixed Golan/Galil plots: same look as the Ben Shemen results page */
+:root { color-scheme: light dark;
+  --bg: light-dark(#f3f5ef, #141a14); --paper: light-dark(#ffffff, #1b231b); --ink: light-dark(#1f2a1f, #e6ede3);
+  --muted: light-dark(#5c6b5a, #9fb09c); --line: light-dark(#d6ddd0, #2e3a2e); --accent: light-dark(#2f6b3a, #7cc48a);
+  --on: light-dark(#2f6b3a, #7cc48a); --on-ink: light-dark(#ffffff, #10180f); --route: light-dark(#1f6f95, #6fc3e8);
+  --display: "Secular One", "Heebo", Arial, sans-serif; --body: "Heebo", Arial, sans-serif; }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); overflow-x: clip; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px max(16px, 3vw) 48px; display: grid; gap: 18px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 5vw, 46px); margin: 0; line-height: 1.08; }
+h2 { font-family: var(--display); font-weight: 400; font-size: 22px; margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 6px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.stat { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.stat b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.2; }
+.stat span { color: var(--muted); font-size: 14px; }
+.togs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tog, .btn { font: inherit; font-size: 15px; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); padding: 6px 14px; cursor: pointer; }
+.tog[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--on-ink); }
+select { font: inherit; font-size: 15px; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); padding: 6px 12px; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mapgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .mapgrid { grid-template-columns: minmax(0, 1fr); } }
+.mapbox { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+#map { height: min(78vh, 760px); background: #20301f; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.side { display: grid; gap: 12px; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font: inherit; font-size: 15px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; padding: 4px 12px; }
+.chips button[aria-pressed="true"] { background: var(--route); border-color: var(--route); color: var(--paper); }
+.chips i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 6px; }
+.note { color: var(--muted); font-size: 14px; }
+.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.photos figure { margin: 0; } .photos img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; cursor: zoom-in; background: var(--bg); }
+.photos figcaption { font-size: 13px; color: var(--muted); text-align: center; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 15px; margin: 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.list button { display: block; width: 100%; text-align: start; font: inherit; font-size: 15px; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 2px; color: var(--ink); cursor: pointer; min-height: 44px; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+.dl { display: flex; flex-wrap: wrap; gap: 10px; }
+.dl .btn { border-radius: 10px; background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: center; white-space: nowrap; }
+th { background: var(--bg); font-weight: 500; }
+td.empty { color: var(--muted); }
+#big { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; place-items: center; z-index: 2000; padding: 16px; }
+#big img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+a { color: var(--route); }
+.gate { max-width: 420px; margin: 12vh auto; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 24px; display: grid; gap: 12px; }
+.gate input { font: inherit; font-size: 20px; letter-spacing: 3px; text-transform: uppercase; min-height: 48px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; background: var(--bg); color: var(--ink); direction: ltr; text-align: center; }
+.err { color: #c92a2a; min-height: 1.4em; margin: 0; }
+.leaflet-container { font: inherit; }
+.shroom { background: none; border: 0; }
+</style>
+</head>
+<body>
+
+<form class="gate" id="gate" hidden>
+  <h1 style="font-size:30px">ניטור גליל גולן</h1>
+  <p class="sub" style="margin:0">דף התוצאות של צוות המחקר. הקלידו את קוד הצוות.</p>
+  <input id="code" autocomplete="off" aria-label="קוד הצוות" maxlength="20">
+  <button class="btn" style="border-radius:10px;background:var(--on);color:var(--on-ink);border-color:var(--on)">כניסה</button>
+  <p class="err" id="gateErr" role="alert"></p>
+</form>
+
+<div class="wrap" id="page" hidden>
+  <header>
+    <h1>ניטור גליל גולן: התוצאות</h1>
+    <p class="sub">חלקות קבועות של כ־3.5 דונם · כל תאריך הוא סבב · 20 דקות חיפוש בכל חלקה · האפליקציה funGISc · <span id="updated"></span> · <a href="#" id="refresh">רענון</a> · <a href="#" id="logout">יציאה</a></p>
+  </header>
+
+  <section class="stats" id="stats" aria-label="המספרים"></section>
+
+  <section class="togs" aria-label="שכבות במפה">
+    <button class="tog" id="tTopo" aria-pressed="false">⛰ טופוגרפיה</button>
+    <button class="tog" id="tPlots" aria-pressed="true">▢ חלקות ומסלולים</button>
+    <button class="tog" id="tFinds" aria-pressed="true">🍄 פטריות הניטור</button>
+    <button class="tog" id="tInat" aria-pressed="false">● פטריות iNaturalist ליד החלקות</button>
+    <select id="day" aria-label="סבב"></select>
+  </section>
+
+  <section class="mapgrid">
+    <div class="mapbox">
+      <div id="map" role="region" aria-label="מפת החלקות, המסלולים והפטריות"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <h2>מנטרים</h2>
+        <div class="chips" id="chips"></div>
+        <p class="note" style="margin:8px 0 0">לחצו על שם כדי לראות רק את המסלולים והפטריות שלו.</p>
+      </div>
+      <div class="panel">
+        <h2>חלקות</h2>
+        <div class="list" id="plots"></div>
+      </div>
+      <div class="panel" id="info"><h2>פטרייה</h2><p class="note">לחצו על פטרייה במפה.</p></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>חלקה × סבב</h2>
+    <p class="note" style="margin-top:0">בכל משבצת: מי ניטר, כמה דקות וכמה תצפיות.</p>
+    <div class="tablewrap" id="grid"></div>
+  </section>
+
+  <section class="panel">
+    <h2>הורדות</h2>
+    <div class="dl" id="dl">
+      <button class="btn" data-f="obs">📄 טבלת התצפיות (CSV)</button>
+      <button class="btn" data-f="visits">🗓 טבלת הביקורים (CSV)</button>
+      <button class="btn" data-f="tracks">🥾 המסלולים (CSV)</button>
+      <button class="btn" data-f="zip">🖼 כל התמונות (ZIP)</button>
+      <button class="btn" data-f="inat">🌍 iNaturalist ליד החלקות (CSV)</button>
+    </div>
+    <p class="note" id="dlnote">הקבצים נפתחים באקסל בעברית. ההורדות כוללות את כל הנתונים, בלי קשר לסינון במפה.</p>
+  </section>
+  <p class="note">הדף מתעדכן מהאפליקציה: כל ביקור שעלה מופיע כאן. תצלום לוויין: Esri, Maxar, Earthstar Geographics. טופוגרפיה: OpenTopoMap (CC-BY-SA), © OpenStreetMap. iNaturalist: תצפיות ציבוריות של פטריות עד קילומטר מכל חלקה, תמונה רק כשיש לה רישיון שימוש.</p>
+</div>
+<div id="big" role="dialog" aria-label="תמונה מוגדלת"><img alt=""></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbzFU-XN5uFWYDenG8AEm0aDbszfT-MJdvkupdrz8F79HU-KSM_dJfYHRAqWkXtQvaHDWA/exec';
+var WHO = [['ששון', '#f2b01e'], ['יניב', '#e8590c'], ['יסמין', '#d6336c']];
+var COLOR = {}; WHO.forEach(function (w) { COLOR[w[0]] = w[1]; });
+var INAT_COLOR = '#39b54a';
+var KIND = { top: 'מלמעלה', under: 'מלמטה', habitat: 'בית גידול' };
+var D = null, view = localStorage.getItem('gg_view') || '', who = '', day = '', inat = null, map, layers = {}, base = {};
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function api(body) {
+  body.view = view;
+  return fetch(API, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j; });
+}
+function fmt(t, withDay) {
+  if (!t) return '';
+  var o = { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' };
+  if (withDay) { o.day = 'numeric'; o.month = 'numeric'; }
+  return new Date(t).toLocaleString('he-IL', o);
+}
+function dayHe(d) { var p = String(d).split('-'); return p.length === 3 ? (+p[2]) + '.' + (+p[1]) + '.' + p[0].slice(2) : d; }
+function nm(o) { return o.id_name || o.field_name || o.label || 'עוד בלי שם'; }
+
+// ---------- the code gate ----------
+$('gate').onsubmit = function (e) {
+  e.preventDefault();
+  view = $('code').value.trim().toUpperCase();
+  $('gateErr').textContent = 'בודק…';
+  load(true);
+};
+$('logout').onclick = function (e) { e.preventDefault(); localStorage.removeItem('gg_view'); location.reload(); };
+$('refresh').onclick = function (e) { e.preventDefault(); $('updated').textContent = 'מעדכן…'; load(false); };
+function load(first) {
+  return api({ action: 'ggResults' }).then(function (j) {
+    localStorage.setItem('gg_view', view);
+    D = j; $('gate').hidden = true; $('page').hidden = false;
+    if (!map) initMap();
+    render(first);
+  }).catch(function (err) {
+    if (err.message === 'bad_code') { localStorage.removeItem('gg_view'); $('page').hidden = true; $('gate').hidden = false; $('gateErr').textContent = view ? 'הקוד לא נכון.' : ''; }
+    else { $('gate').hidden = !!D; $('gateErr').textContent = 'אין חיבור לשרת. נסו שוב.'; $('updated').textContent = 'אין חיבור לשרת'; }
+  });
+}
+
+// ---------- map ----------
+function shroomSvg(color, size, ring) {
+  return '<svg width="' + size + '" height="' + Math.round(size * 26 / 24) + '" viewBox="0 0 24 26" aria-hidden="true">' +
+    '<path d="M9 13 L8.2 22.5 Q12 24.6 15.8 22.5 L15 13 Z" fill="#f7efe0" stroke="#3a2500" stroke-width="1.4"/>' +
+    '<path d="M1.5 13 C1.5 6 6.2 1.5 12 1.5 C17.8 1.5 22.5 6 22.5 13 Q12 15.6 1.5 13 Z" fill="' + color + '" stroke="' + (ring || '#3a2500') + '" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<circle cx="7.5" cy="7" r="1.4" fill="#fff" opacity=".85"/><circle cx="14" cy="5" r="1.4" fill="#fff" opacity=".85"/><circle cx="17.5" cy="9.5" r="1.4" fill="#fff" opacity=".85"/></svg>';
+}
+function shroomIcon(color, size) { return L.divIcon({ className: 'shroom', html: shroomSvg(color, size), iconSize: [size, size * 26 / 24], iconAnchor: [size / 2, size * 26 / 24 - 2] }); }
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: true });
+  base.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' }).addTo(map);
+  base.topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap, SRTM · OpenTopoMap (CC-BY-SA)' });
+  layers.plots = L.layerGroup().addTo(map); layers.tracks = L.layerGroup().addTo(map);
+  layers.finds = L.layerGroup().addTo(map); layers.inat = L.layerGroup();
+  ['tTopo', 'tPlots', 'tFinds', 'tInat'].forEach(function (id) {
+    $(id).onclick = function () { var on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); applyToggles(); };
+  });
+  $('day').onchange = function () { day = $('day').value; draw(); };
+  $('big').onclick = function () { $('big').style.display = 'none'; };
+}
+function on(id) { return $(id).getAttribute('aria-pressed') === 'true'; }
+function applyToggles() {
+  if (on('tTopo')) { map.removeLayer(base.sat); base.topo.addTo(map); } else { map.removeLayer(base.topo); base.sat.addTo(map); }
+  [['tPlots', 'plots'], ['tPlots', 'tracks'], ['tFinds', 'finds'], ['tInat', 'inat']].forEach(function (x) {
+    if (on(x[0])) layers[x[1]].addTo(map); else map.removeLayer(layers[x[1]]);
+  });
+  if (on('tInat') && !inat) loadInat();
+  legend();
+}
+function legend() {
+  var h = '<span>▢ חלקה קבועה</span><span><i style="display:inline-block;width:16px;border-top:3px solid #4dabf7;vertical-align:middle;margin-inline-end:4px"></i>מסלול</span>';
+  if (on('tFinds')) WHO.forEach(function (w) { h += '<span>' + shroomSvg(w[1], 15) + ' ' + w[0] + '</span>'; });
+  if (on('tInat')) h += '<span>' + shroomSvg(INAT_COLOR, 15) + ' iNaturalist</span>';
+  $('legend').innerHTML = h;
+}
+
+// ---------- render ----------
+function visible(x) { return (!who || x.who === who) && (!day || x.day === day); }
+function render(first) {
+  $('updated').textContent = 'עודכן ' + fmt(D.updated, true);
+  var days = []; D.visits.forEach(function (v) { if (days.indexOf(v.day) < 0) days.push(v.day); }); days.sort();
+  D.obs.forEach(function (o) { var v = D.visits.filter(function (v) { return v.id === o.visit; })[0]; o.day = v ? v.day : String(o.time).slice(0, 10); });
+  $('day').innerHTML = '<option value="">כל הסבבים</option>' + days.map(function (d) { return '<option value="' + d + '"' + (d === day ? ' selected' : '') + '>סבב ' + dayHe(d) + '</option>'; }).join('');
+  var n = {}; D.visits.forEach(function (v) { n[v.who] = (n[v.who] || 0) + 1; });
+  $('chips').innerHTML = '<button data-w="" aria-pressed="' + (!who) + '">כולם</button>' + WHO.map(function (w) {
+    return '<button data-w="' + w[0] + '" aria-pressed="' + (who === w[0]) + '"><i style="background:' + w[1] + '"></i>' + w[0] + ' (' + (n[w[0]] || 0) + ')</button>';
+  }).join('');
+  $('chips').querySelectorAll('button').forEach(function (b) { b.onclick = function () { who = b.dataset.w; render(false); }; });
+  var photos = D.obs.reduce(function (s, o) { return s + o.photos.length; }, 0);
+  $('stats').innerHTML = [[D.plots.filter(function (p) { return p.current; }).length, 'חלקות קבועות'], [days.length, 'סבבים (תאריכים)'], [D.visits.length, 'ביקורים בחלקות'],
+    [D.obs.length, 'תצפיות פטריות'], [photos, 'תמונות']].map(function (s) { return '<div class="stat"><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('');
+  grid(days);
+  draw(first);
+}
+function draw(fit) {
+  layers.plots.clearLayers(); layers.tracks.clearLayers(); layers.finds.clearLayers();
+  var bounds = [];
+  D.plots.forEach(function (p) {
+    var poly = L.polygon(p.corners, { color: '#ffffff', weight: 3, fill: false, dashArray: p.current ? null : '6 6' }).addTo(layers.plots);
+    poly.bindTooltip('אתר ' + p.site + (p.current ? '' : ' (לא בסבבים)'), { permanent: true, direction: 'top', className: '' });
+    poly.on('click', function () { showPlot(p); });
+    p.corners.forEach(function (c) { bounds.push(c); });
+  });
+  D.visits.filter(visible).forEach(function (v) {
+    if (v.track.length > 1) L.polyline(v.track, { color: '#4dabf7', weight: 3, opacity: .9 }).bindTooltip(v.who + ' · אתר ' + v.site + ' · ' + dayHe(v.day)).addTo(layers.tracks);
+  });
+  D.obs.filter(visible).forEach(function (o) {
+    if (!isFinite(o.lat) || !o.lat) return;
+    L.marker([o.lat, o.lon], { icon: shroomIcon(COLOR[o.who] || '#f2b01e', 26), title: nm(o), alt: nm(o), keyboard: true }).on('click', function () { showObs(o); }).addTo(layers.finds);
+  });
+  $('plots').innerHTML = D.plots.slice().sort(function (a, b) { return a.site - b.site; }).map(function (p) {
+    var vs = D.visits.filter(function (v) { return v.plot === p.id && visible(v); }), os = D.obs.filter(function (o) { return o.plot === p.id && visible(o); });
+    return '<button data-id="' + p.id + '">אתר ' + p.site + (p.current ? '' : ' (לא בסבבים)') + ' · ' + vs.length + ' ביקורים · ' + os.length + ' תצפיות</button>';
+  }).join('');
+  $('plots').querySelectorAll('button').forEach(function (b) { b.onclick = function () { var p = D.plots.filter(function (p) { return p.id === b.dataset.id; })[0]; map.fitBounds(p.corners, { maxZoom: 18, padding: [40, 40] }); showPlot(p); }; });
+  if (fit && bounds.length) { map.invalidateSize(); map.fitBounds(bounds, { padding: [30, 30] }); }
+  applyToggles();
+}
+function grid(days) {
+  var plots = D.plots.slice().sort(function (a, b) { return a.site - b.site; });
+  if (!days.length) { $('grid').innerHTML = '<p class="note">עוד אין ביקורים.</p>'; return; }
+  var h = '<table><thead><tr><th>אתר</th>' + days.map(function (d) { return '<th>' + dayHe(d) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  plots.forEach(function (p) {
+    h += '<tr><th>' + p.site + '</th>' + days.map(function (d) {
+      var vs = D.visits.filter(function (v) { return v.plot === p.id && v.day === d && (!who || v.who === who); });
+      if (!vs.length) return '<td class="empty">–</td>';
+      return '<td>' + vs.map(function (v) {
+        var k = D.obs.filter(function (o) { return o.visit === v.id; }).length;
+        return v.who + ' · ' + Math.round(v.minutes) + "ד' · " + k + ' 🍄';
+      }).join('<br>') + '</td>';
+    }).join('') + '</tr>';
+  });
+  $('grid').innerHTML = h + '</tbody></table>';
+}
+
+// ---------- side panel ----------
+function showPlot(p) {
+  var vs = D.visits.filter(function (v) { return v.plot === p.id && visible(v); });
+  $('info').innerHTML = '<h2>אתר ' + p.site + '</h2>' + (vs.length ? '<div class="list">' + vs.map(function (v) {
+    var k = D.obs.filter(function (o) { return o.visit === v.id; }).length;
+    return '<button data-v="' + esc(v.id) + '">' + dayHe(v.day) + ' · ' + esc(v.who) + ' · ' + Math.round(v.minutes) + ' דק\' · ' + k + ' תצפיות' + (v.quality ? ' · איכות ' + v.quality + '/5' : '') + '</button>';
+  }).join('') + '</div>' : '<p class="note">אין ביקורים בסינון הזה.</p>');
+  $('info').querySelectorAll('button').forEach(function (b) { b.onclick = function () { showVisit(b.dataset.v); }; });
+}
+function showVisit(id) {
+  var v = D.visits.filter(function (v) { return v.id === id; })[0], os = D.obs.filter(function (o) { return o.visit === id; });
+  $('info').innerHTML = '<h2>אתר ' + v.site + ' · ' + dayHe(v.day) + '</h2><dl class="kv"><dt>מנטר</dt><dd>' + esc(v.who) + '</dd><dt>שעות</dt><dd>' + fmt(v.start) + '–' + fmt(v.end) + '</dd>' +
+    '<dt>זמן חיפוש</dt><dd>' + Math.round(v.minutes) + ' דקות</dd>' + (v.quality ? '<dt>איכות</dt><dd>' + v.quality + '/5</dd>' : '') + (v.veg ? '<dt>צמחייה</dt><dd>' + esc(v.veg) + '</dd>' : '') + '</dl>' +
+    '<div class="list">' + (os.length ? os.map(function (o) { return '<button data-o="' + esc(o.id) + '">🍄 ' + esc(nm(o)) + ' · ' + fmt(o.time) + '</button>'; }).join('') : '<p class="note">לא נמצאו פטריות.</p>') + '</div>';
+  $('info').querySelectorAll('button').forEach(function (b) { b.onclick = function () { showObs(D.obs.filter(function (o) { return o.id === b.dataset.o; })[0]); }; });
+  if (v.track.length > 1) map.fitBounds(v.track, { maxZoom: 18, padding: [40, 40] });
+}
+var photoCache = {};
+function getPhoto(o, k, thumb) {
+  var key = o.id + k + (thumb ? 't' : '');
+  if (!photoCache[key]) photoCache[key] = api({ action: 'ggPhoto', obs_id: o.id, kind: k, thumb: !!thumb }).then(function (j) { return j.data; });
+  return photoCache[key];
+}
+function showObs(o) {
+  $('info').innerHTML = '<h2>🍄 ' + esc(nm(o)) + '</h2><dl class="kv"><dt>מנטר</dt><dd>' + esc(o.who) + '</dd><dt>אתר</dt><dd>' + o.site + '</dd><dt>זמן</dt><dd>' + fmt(o.time, true) + '</dd>' +
+    (o.count ? '<dt>כמות</dt><dd>' + esc(o.count) + '</dd>' : '') + (o.label ? '<dt>תווית בשטח</dt><dd>' + esc(o.label) + '</dd>' : '') +
+    (o.field_name ? '<dt>שם בשטח</dt><dd>' + esc(o.field_name) + '</dd>' : '') + (o.id_name ? '<dt>זיהוי</dt><dd>' + esc(o.id_name) + (o.id_level ? ' (' + esc(o.id_level) + ')' : '') + '</dd>' : '') +
+    (o.acc ? '<dt>דיוק GPS</dt><dd>' + Math.round(o.acc) + ' מ\'</dd>' : '') + '</dl>' +
+    (o.photos.length ? '<div class="photos">' + o.photos.map(function (k) { return '<figure><img data-k="' + k + '" alt="' + KIND[k] + '"><figcaption>' + KIND[k] + '</figcaption></figure>'; }).join('') + '</div>' : '<p class="note">בלי תמונות.</p>');
+  $('info').querySelectorAll('img').forEach(function (im) {
+    var k = im.dataset.k;
+    getPhoto(o, k, true).then(function (d) { im.src = 'data:image/jpeg;base64,' + d; }).catch(function () { im.alt = 'התמונה לא נטענה'; });
+    im.onclick = function () { $('big').querySelector('img').src = im.src; $('big').style.display = 'grid'; getPhoto(o, k, false).then(function (d) { $('big').querySelector('img').src = 'data:image/jpeg;base64,' + d; }); };
+  });
+  if (window.innerWidth < 900) $('info').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---------- iNaturalist (live, fungi within 1 km of each plot) ----------
+function loadInat() {
+  inat = [];
+  var seen = {}, ps = D.plots.filter(function (p) { return p.current; });
+  Promise.all(ps.map(function (p) {
+    return fetch('https://api.inaturalist.org/v1/observations?taxon_id=47170&lat=' + p.center[0] + '&lng=' + p.center[1] + '&radius=1&per_page=200&order_by=observed_on&locale=he')
+      .then(function (r) { return r.json(); }).then(function (j) {
+        (j.results || []).forEach(function (r) {
+          if (seen[r.id] || !r.geojson) return; seen[r.id] = 1;
+          var ph = (r.photos || [])[0];
+          inat.push({ id: r.id, ll: [r.geojson.coordinates[1], r.geojson.coordinates[0]], d: r.observed_on || '', n: r.taxon ? r.taxon.name : '',
+                      he: r.taxon ? (r.taxon.preferred_common_name || '') : '', g: r.quality_grade, site: p.site,
+                      photo: ph && ph.license_code ? ph.url.replace('/square.', '/medium.') : '', credit: ph ? ph.attribution : '' });
+        });
+      }).catch(function () {});
+  })).then(function () {
+    layers.inat.clearLayers();
+    inat.forEach(function (i) { L.marker(i.ll, { icon: shroomIcon(INAT_COLOR, 20), title: i.he || i.n }).on('click', function () { showInat(i); }).addTo(layers.inat); });
+    $('dlnote').textContent = 'iNaturalist: ' + inat.length + ' תצפיות פטריות עד קילומטר מהחלקות. הקבצים נפתחים באקסל בעברית.';
+  });
+}
+function showInat(i) {
+  $('info').innerHTML = '<h2>' + esc(i.he || i.n || 'פטרייה') + '</h2><dl class="kv"><dt>שם מדעי</dt><dd class="ltr"><i>' + esc(i.n) + '</i></dd><dt>תאריך</dt><dd>' + esc(i.d) + '</dd>' +
+    '<dt>רמת זיהוי</dt><dd>' + (i.g === 'research' ? 'מחקרית' : i.g === 'needs_id' ? 'צריך זיהוי' : esc(i.g)) + '</dd><dt>ליד</dt><dd>אתר ' + i.site + '</dd></dl>' +
+    (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(i.n) + '" id="inatImg" style="width:100%;border-radius:8px;margin-top:8px;cursor:zoom-in"><p class="note ltr" style="margin:4px 0 0">' + esc(i.credit) + ' · iNaturalist</p>'
+             : '<p class="note">לתמונה הזו אין רישיון שימוש, אפשר לראות אותה באתר.</p>') +
+    '<p><a href="https://www.inaturalist.org/observations/' + (+i.id) + '" target="_blank" rel="noopener">התצפית ב-iNaturalist ↗</a></p>';
+  var im = $('inatImg'); if (im) im.onclick = function () { $('big').querySelector('img').src = im.src; $('big').style.display = 'grid'; };
+}
+
+// ---------- downloads ----------
+function csv(rows) { return '﻿' + rows.map(function (r) { return r.map(function (x) { x = x == null ? '' : String(x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n'); }
+function save(name, data, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: type || 'text/csv;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+var stamp = function () { return new Date().toISOString().slice(0, 10); };
+$('dl').onclick = function (e) {
+  var b = e.target.closest('button'); if (!b || !D) return;
+  var f = b.dataset.f;
+  if (f === 'obs') save('GG_observations_' + stamp() + '.csv', csv([['obs_id', 'visit_id', 'monitor', 'site', 'plot_id', 'date', 'time', 'lat', 'lon', 'accuracy_m', 'count', 'label', 'field_name', 'id_level', 'id_name', 'photos']]
+    .concat(D.obs.map(function (o) { return [o.id, o.visit, o.who, o.site, o.plot, o.day, fmt(o.time), o.lat, o.lon, o.acc, o.count, o.label, o.field_name, o.id_level, o.id_name, o.photos.join(' ')]; }))));
+  if (f === 'visits') save('GG_visits_' + stamp() + '.csv', csv([['visit_id', 'monitor', 'site', 'plot_id', 'date', 'start', 'end', 'minutes', 'quality_1_5', 'nothing_found', 'n_observations', 'veg_seen', 'n_track_points']]
+    .concat(D.visits.map(function (v) { return [v.id, v.who, v.site, v.plot, v.day, fmt(v.start), fmt(v.end), v.minutes, v.quality, v.nothing ? 1 : 0, D.obs.filter(function (o) { return o.visit === v.id; }).length, v.veg, v.track.length]; }))));
+  if (f === 'tracks') { var rows = [['visit_id', 'monitor', 'site', 'date', 'point', 'lat', 'lon']]; D.visits.forEach(function (v) { v.track.forEach(function (p, i) { rows.push([v.id, v.who, v.site, v.day, i + 1, p[0], p[1]]); }); }); save('GG_tracks_' + stamp() + '.csv', csv(rows)); }
+  if (f === 'inat') {
+    var go = function () { save('GG_inaturalist_' + stamp() + '.csv', csv([['inat_id', 'near_site', 'date', 'scientific_name', 'common_name', 'quality', 'lat', 'lon', 'url']].concat(inat.map(function (i) { return [i.id, i.site, i.d, i.n, i.he, i.g, i.ll[0], i.ll[1], 'https://www.inaturalist.org/observations/' + i.id]; })))); };
+    if (!inat) { $('tInat').setAttribute('aria-pressed', 'true'); applyToggles(); $('dlnote').textContent = 'טוען את iNaturalist… לחצו שוב בעוד רגע.'; } else go();
+  }
+  if (f === 'zip') {
+    var list = []; D.obs.forEach(function (o) { o.photos.forEach(function (k) { list.push([o, k]); }); });
+    if (!list.length) { $('dlnote').textContent = 'עוד אין תמונות.'; return; }
+    var zip = new JSZip(), done = 0; b.disabled = true;
+    var next = function (i) {
+      if (i >= list.length) { zip.generateAsync({ type: 'blob' }).then(function (blob) { save('GG_photos_' + stamp() + '.zip', blob, 'application/zip'); b.disabled = false; $('dlnote').textContent = 'הורדו ' + done + ' תמונות.'; }); return; }
+      var o = list[i][0], k = list[i][1];
+      $('dlnote').textContent = 'מכין תמונות… ' + (i + 1) + ' מתוך ' + list.length;
+      getPhoto(o, k, false).then(function (d) {
+        zip.file('site' + o.site + '/' + o.day + '_' + o.who + '_' + String(o.id).slice(-6) + '_' + k + '.jpg', d, { base64: true }); done++;
+      }).catch(function () {}).then(function () { next(i + 1); });
+    };
+    next(0);
+  }
+};
+
+// ---------- start ----------
+if (view) load(true); else $('gate').hidden = false;
+</script>
+</body>
+</html>
