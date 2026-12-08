@@ -278,7 +278,7 @@ var MAX_ACCURACY_M = 25;     // poorer fixes never trigger the alert
 var TRACK_EVERY_S  = 2;
 var ALERT_REPEAT_S = 5;
 var PHOTO_MAX_PX   = 1600;
-var SHOTS = [['top', 'מלמעלה'], ['under', 'מלמטה'], ['habitat', 'בית הגידול']];
+var SHOTS = [['habitat', 'בית הגידול'], ['top', 'מלמעלה'], ['under', 'מלמטה']];
 var COUNTS = [['1', 1], ['2-5', 3], ['6-10', 8], ['עשרות', 20]];
 var TAXA = [['', 'לא יודע/ת'], ['species', 'מין'], ['genus', 'סוג'], ['family', 'משפחה']];
 var HEB_LABELS = 'אבגדהוזחטיכלמנסעפצקרשת';
@@ -426,8 +426,11 @@ function errText(e) { var m = (e && e.message) || String(e); return ERRORS[m] ||
 var db = null;
 function openDb() {
   return new Promise(function (res, rej) {
-    var r = indexedDB.open('fungi_outbox', 1);
-    r.onupgradeneeded = function () { r.result.createObjectStore('visits', { keyPath:'visit.visit_id' }); };
+    var r = indexedDB.open('fungi_outbox', 2);
+    r.onupgradeneeded = function () {   // v2 (8.12): 'kv' holds the visit draft - localStorage (~5 MB) overflowed after ~3 observations with photos
+      if (!r.result.objectStoreNames.contains('visits')) r.result.createObjectStore('visits', { keyPath:'visit.visit_id' });
+      if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv');
+    };
     r.onsuccess = function () { db = r.result; res(); };
     r.onerror = function () { rej(r.error); };
   });
@@ -442,6 +445,27 @@ function tx(mode, fn) {
 function outboxAll() { return tx('readonly', function (st) { return st.getAll(); }); }
 function outboxPut(pkg) { return tx('readwrite', function (st) { st.put(pkg); }); }
 function outboxDel(id) { return tx('readwrite', function (st) { st.delete(id); }); }
+// the visit draft (8.12): kept in memory (draftMem) and copied to IndexedDB on every change, so photos never hit the localStorage limit
+var draftMem = null;
+function kv(mode, fn) {
+  return new Promise(function (res, rej) {
+    var t = db.transaction('kv', mode), out = fn(t.objectStore('kv'));
+    t.oncomplete = function () { res(out && out.result !== undefined ? out.result : undefined); };
+    t.onerror = function () { rej(t.error); };
+  });
+}
+function draftLoad() {
+  var old = store('draft');   // a draft left in localStorage by the old version moves over once
+  return kv('readonly', function (st) { return st.get('draft'); }).then(function (d) {
+    draftMem = d || old || null;
+    if (old) { forget('draft'); if (!d) return kv('readwrite', function (st) { st.put(old, 'draft'); }); }
+  }).catch(function () { draftMem = old || null; });
+}
+function draftWrite(v) {
+  draftMem = v || null;
+  return kv('readwrite', function (st) { if (v) st.put(v, 'draft'); else st.delete('draft'); })
+    .catch(function () { toast('לא הצלחתי לשמור טיוטה בטלפון'); });
+}
 
 function refreshOutbox() {
   return outboxAll().then(function (all) {
@@ -756,7 +780,7 @@ function hasOpenKit() { return !!(kit.cells && kit.cells.some(function (c) { ret
 function goHome(withChoice) {
   choosing = !!withChoice;
   show('sHome');
-  var dr = store('draft'); $('btnDraft').classList.toggle('hidden', !(dr && dr.parked));
+  var dr = draftMem; $('btnDraft').classList.toggle('hidden', !(dr && dr.parked));
   $('mAdmin').classList.toggle('hidden', !session.admin); $('mDash').classList.toggle('hidden', !session.admin);
   $('mEvents').classList.toggle('hidden', !session.admin);
   $('mResults').classList.toggle('hidden', !(session.event || store('eventCode')));
@@ -1002,7 +1026,7 @@ var visit = null;   // the visit in progress
 var VEG_SEEN = [['broadleaf', '🌳 אלונים / רחבי עלים'], ['conifer', '🌲 אורנים / מחטנים'], ['mixed', '🌳🌲 מעורב'],
                 ['shrubs', '🌿 שיחים'], ['batha', '🌾 בתה'], ['unknown', '❓ לא יודע/ת']];
 function arrive(cell, num) {
-  var d = store('draft');
+  var d = draftMem;
   if (d && d.parked && !confirm('יש ביקור בתא ' + d.num + ' שמור בטיוטות. להתחיל ביקור חדש ולמחוק אותו?')) return;
   visit = { cell:cell, num:num, quality:null, veg:null, observations:[], track:[] };
   $('arriveTitle').textContent = 'הגעתי לתא ' + num;
@@ -1113,6 +1137,7 @@ $('btnStart').onclick = function () {
   trackLine.setLatLngs([]); lastTock = -1;
   shroomLayers.forEach(function (l) { searchMap.removeLayer(l); }); shroomLayers = [];
   $('obsCount').textContent = '0 תצפיות';
+  visitHistory();
   clearInterval(tick);
   tick = setInterval(function () {
     var left = (endTime - Date.now()) / 1000;
@@ -1164,18 +1189,31 @@ function endSearch(timeUp) {
   else if (timeUp) { beep('end'); buzz([300, 150, 300]); }
   visit.end = Date.now();
   saveDraft();
+  // 8.12 (Ben Shemen): time ran out in the middle of an observation and it was thrown away. Now the observation
+  // stays open; saving (or cancelling) it leads to the end screen
+  if (obs) { toast('הזמן נגמר. סיימו את התצפית ושמרו אותה', 6000); return; }
   showEnd(timeUp);
 }
 
+// the phone's Back button (8.12, Ben Shemen: Back left the page in the middle of a search). During a visit Back
+// never leaves: in an observation it is the step back, elsewhere a short message
+function visitHistory() { try { history.pushState({ fungiVisit:1 }, ''); } catch (e) {} }
+window.addEventListener('popstate', function () {
+  if (!visit || !visit.start || visit.parked) return;
+  visitHistory();
+  if (!$('sObs').classList.contains('hidden')) { $('btnStepBack').onclick(); return; }
+  toast(running ? 'באמצע חיפוש. כדי לסיים לחצו "סיום"' : 'כדי לצאת: שליחה או "שמור בטיוטות וחזור"');
+});
+
 // draft: if the phone restarts in the middle, the visit is not lost
-function saveDraft() { if (visit) store('draft', visit); }
+function saveDraft() { if (visit) draftWrite(visit); }
 
 // ================= 6. observation: one question per page =================
 var obs = null, camStream = null, step = 0;
-var STEPS = [
+var STEPS = [   // 8.12 (students' request): habitat first - you see the mushroom from afar before you bend over it
+  { kind:'photo', shot:'habitat', title:'צלמו את בית הגידול', note:'הפטרייה והסביבה שלה, מכמה צעדים' },
   { kind:'photo', shot:'top',     title:'צלמו את הפטרייה מלמעלה' },
   { kind:'photo', shot:'under',   title:'צלמו את הפטרייה מלמטה', note:'את החלק התחתון של הכובע. לא לקטוף' },
-  { kind:'photo', shot:'habitat', title:'צלמו את בית הגידול', note:'הפטרייה והסביבה שלה, מכמה צעדים' },
   { kind:'count', title:'כמה פרטים יש כאן?' },
   { kind:'taxon', title:'יודעים מה זה?', note:'לא חובה. אם לא יודעים, ממשיכים' }
 ];
@@ -1186,10 +1224,10 @@ var TIPS = {
   habitat: { s:'כל הפטרייה והסביבה, ממרחק מטר', l:'צלמו ממרחק של כמטר, כך שרואים את כל מבנה הפטרייה: האם היא לבדה, איזה מצע יש סביבה ואיזה צומח.' }
 };
 var GUIDE = [
-  { img:['guide/intro.jpg'], t:'איך מצלמים פטרייה', x:'בכל תצפית 3 תמונות: מלמעלה, מלמטה ובית הגידול. תמונות טובות מאפשרות לזהות את הפטרייה.' },
-  { img:['guide/top.jpg'], t:'1. מלמעלה', x:TIPS.top.l },
-  { img:['guide/under1.jpg', 'guide/under2.jpg'], t:'2. מלמטה', x:TIPS.under.l },
-  { img:['guide/habitat.jpg'], t:'3. בית הגידול', x:TIPS.habitat.l }
+  { img:['guide/intro.jpg'], t:'איך מצלמים פטרייה', x:'בכל תצפית 3 תמונות: בית הגידול, מלמעלה ומלמטה. תמונות טובות מאפשרות לזהות את הפטרייה.' },
+  { img:['guide/habitat.jpg'], t:'1. בית הגידול', x:TIPS.habitat.l },
+  { img:['guide/top.jpg'], t:'2. מלמעלה', x:TIPS.top.l },
+  { img:['guide/under1.jpg', 'guide/under2.jpg'], t:'3. מלמטה', x:TIPS.under.l }
 ];
 function showGuide(done) {
   var i = 0, box = document.createElement('div');
@@ -1227,11 +1265,13 @@ function renderStep(autoCamera) {
   var note = s.note ? '<p class="muted" style="text-align:center">' + s.note + '</p>' : '';
   if (s.kind === 'photo') {
     var src = obs.photos[s.shot];
+    // the phone's own camera opens (8.12): the tip that sat on the camera screen moves here
+    if (TIPS[s.shot]) note += '<p class="muted" style="text-align:center;font-size:14px">📷 ' + TIPS[s.shot].s + '</p>';
     body.innerHTML = note + (src
       ? '<img src="' + src + '" style="width:100%;max-height:45vh;object-fit:contain;border-radius:12px;background:#000">' +
         '<button class="second" id="btnRetake">צילום מחדש</button>'
       : '<button id="btnShoot" style="padding:40px 0;font-size:22px">📷 לצילום</button>') +
-      (step > 0 && !src ? '<button class="second small" id="btnSkip" style="margin-top:14px">אי אפשר לצלם, לדלג</button>' : '');
+      (s.shot !== 'top' && !src ? '<button class="second small" id="btnSkip" style="margin-top:14px">אי אפשר לצלם, לדלג</button>' : '');
     ok.disabled = !src;
     var shoot = function () { openCamera(s.title, s.shot); };
     if ($('btnShoot')) $('btnShoot').onclick = shoot;
@@ -1269,12 +1309,16 @@ $('btnStepOk').onclick = function () {
   saveObs();
 };
 $('btnStepBack').onclick = function () {
-  if (step === 0) { if (confirm('לבטל את התצפית?')) { closeCamera(); obs = null; show(visit.end ? 'sEnd' : 'sSearch'); } return; }
+  if (step === 0) { if (confirm('לבטל את התצפית?')) { closeCamera(); obs = null; if (visit.end) showEnd(false); else show('sSearch'); } return; }
   step--; renderStep();
 };
 $('btnObsCancel').onclick = $('btnStepBack').onclick;
 
+// 8.12 (Ben Shemen): the in-app camera went black on iPhones from the second cell on, and people wanted their
+// phone's camera (focus, zoom, front/back). The phone's own camera opens now; the in-app one is kept below, unused.
+var USE_PHONE_CAMERA = true;
 function openCamera(label, shot) {
+  if (USE_PHONE_CAMERA) { $('fileFallback').click(); return; }
   $('camLabel').textContent = label;
   var seen = store('camTips') || {}, tip = TIPS[shot];
   if (tip && !seen[shot]) {   // first time only: a short tip, the arrow opens the full text
@@ -1355,8 +1399,8 @@ $('btnPark').onclick = function () {   // nothing is deleted: the visit waits in
   visit.parked = true; saveDraft(); visit = null; goHome(); toast('נשמר בטיוטות. אפשר לחזור אליו מהכפתור "טיוטה"');
 };
 $('btnDraft').onclick = function () {
-  var d = store('draft'); if (!d) return;
-  visit = d; visit.parked = false; saveDraft(); showEnd(false);
+  var d = draftMem; if (!d) return;
+  visit = d; visit.parked = false; saveDraft(); showEnd(false); visitHistory();
 };
 function packVisit(auto) {
   var pkg = {
@@ -1370,7 +1414,7 @@ function packVisit(auto) {
   };
   return outboxPut(pkg).then(function () {
     visitedIds[visit.cell.id] = 1; store('visitedIds', visitedIds);
-    forget('draft'); visit = null;
+    visit = null; return draftWrite(null);
   });
 }
 $('btnSendNow').onclick = function () {
@@ -2011,12 +2055,12 @@ $('mEvents').onclick = openEvents;
 $('btnEvReload').onclick = openEvents;
 
 // ================= start =================
-openDb().then(function () {
-  var draft = store('draft');
+openDb().then(draftLoad).then(function () {
+  var draft = draftMem;
   if (session && draft && draft.start && !draft.parked) {   // the app was closed in the middle of a visit
     visit = draft;
     if (!draft.end) { draft.end = Date.now(); saveDraft(); }
-    showEnd(false); toast('המשך של ביקור שלא הסתיים');
+    showEnd(false); visitHistory(); toast('המשך של ביקור שלא הסתיים');
     return;
   }
   if (session) afterLogin(); else startLogin();
