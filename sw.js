@@ -1,8 +1,9 @@
 // Keeps the app and the map tiles already seen available without reception.
-var CACHE = 'fungisc-v21';
+var CACHE = 'fungisc-v22';
 var SHELL = ['./', 'index.html', 'manifest.json', 'areas.json', 'contours.json', 'models_index.json',
              'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-             'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
+             'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+             'https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
