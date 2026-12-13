@@ -152,7 +152,7 @@
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mTestKit">איפה מחפשים היום?</button>
     <button class="second small langBtn" style="width:100%;margin:4px 0" translate="no"></button>
     <button class="second small" style="width:100%;margin:4px 0" id="mLogout">התנתקות</button>
-    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר</p>
+    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v24</span></p>
   </div>
   <div id="homeMap" class="map"></div>
   <div class="sheet" id="homeSheet"></div>
@@ -1475,13 +1475,16 @@ $('btnObsCancel').onclick = $('btnStepBack').onclick;
 // 8.12 (Ben Shemen): the in-app camera went black on iPhones from the second cell on, and people wanted their
 // phone's camera (focus, zoom, front/back). The phone's own camera opens now; the in-app one is kept below, unused.
 var USE_PHONE_CAMERA = true;
+// 13.12: on Android the phone's camera can push the page out of memory, so there the camera inside the app opens
+// (the black picture was an iPhone problem); 'phone camera' stays as a button on it
+var ANDROID = /Android/i.test(navigator.userAgent);
 // 'camOpen' stays on the phone only if the page was closed while the phone's camera was open (see resumeVisit)
 function phoneCamera() { store('camOpen', Date.now()); $('fileFallback').click(); }
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') forget('camOpen'); });
 $('fileFallback').addEventListener('cancel', function () { forget('camOpen'); });
 $('btnCamPhone').onclick = function () { closeCamera(); phoneCamera(); };
 function openCamera(label, shot) {
-  if (USE_PHONE_CAMERA && !store('inAppCam')) { phoneCamera(); return; }
+  if (USE_PHONE_CAMERA && !ANDROID && !store('inAppCam')) { phoneCamera(); return; }
   $('camLabel').textContent = label;
   var seen = store('camTips') || {}, tip = TIPS[shot];
   if (tip && !seen[shot]) {   // first time only: a short tip, the arrow opens the full text
