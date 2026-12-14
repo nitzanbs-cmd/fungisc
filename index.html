@@ -86,6 +86,7 @@
                     color:#fff; background:rgba(30,60,35,.88); padding:16px 26px; border-radius:18px; box-shadow:0 4px 18px rgba(0,0,0,.4); }
   #celebrate i { position:absolute; top:-12px; width:9px; height:14px; border-radius:2px; animation:fall linear forwards; }
   @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+.plotName { text-align:center; line-height:18px; background:transparent; border:0; box-shadow:none; color:#4dd0e1; font-weight:700; font-size:15px; text-shadow:0 0 3px #000, 0 0 3px #000; }
 </style>
 </head>
 <body>
@@ -152,7 +153,7 @@
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mTestKit">איפה מחפשים היום?</button>
     <button class="second small langBtn" style="width:100%;margin:4px 0" translate="no"></button>
     <button class="second small" style="width:100%;margin:4px 0" id="mLogout">התנתקות</button>
-    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v25</span></p>
+    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v26</span></p>
   </div>
   <div id="homeMap" class="map"></div>
   <div class="sheet" id="homeSheet"></div>
@@ -910,6 +911,18 @@ document.addEventListener('click', function (e) {
   var s = b.getAttribute('data-copy');
   (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(function () { toast('הנ"צ הועתק'); }, function () { prompt('הנ"צ:', s); });
 });
+// outlines of the permanent plots around the cells of a group task, with their names (14.12); orientation only
+function plotOutlines(m) {
+  var P = (kit.group || {}).plots || {}, west = null, out = [];
+  Object.keys(P).forEach(function (n) { P[n].forEach(function (q) { if (!west || q[1] < west[1]) west = [n, q[1]]; }); });
+  Object.keys(P).forEach(function (n) {   // the name stands outside the outline: left of the western plot, right of the others
+    var left = n === west[0], end = P[n].reduce(function (x, q) { return (left ? q[1] < x[1] : q[1] > x[1]) ? q : x; });
+    out.push(L.polygon(P[n], { color:'#4dd0e1', weight:2, dashArray:'6 5', fill:false, interactive:false }).addTo(m));
+    out.push(L.marker(end, { interactive:false, icon:L.divIcon({ className:'plotName', html:n, iconSize:[30, 18], iconAnchor:[left ? 34 : -4, 9] }) }).addTo(m));
+  });
+  return out;
+}
+var searchPlots = [];
 function drawKit() {
   if (choosing) { showChoice(); return; }
   kitLayers.forEach(function (l) { homeMap.removeLayer(l); }); kitLayers = [];
@@ -932,6 +945,7 @@ function drawKit() {
     if (route.length > 1) kitLayers.push(L.polyline(route, { color:'#1a73e8', weight:2, dashArray:'6 6', opacity:.8 }).addTo(homeMap));
   }
   if (kit.group) html += '<div class="card" style="margin-bottom:4px"><b>🍄 ' + esc(kit.group.name) + '</b><br><span class="muted">' + esc(kit.group.note) + '</span></div>';
+  if (kit.group) plotOutlines(homeMap).forEach(function (l) { kitLayers.push(l); if (l.getBounds) bounds.extend(l.getBounds()); });
   if (kit.group) $('mResults').classList.add('hidden');   // the event map works by pairs; a group task has none
   kit.cells.forEach(function (c, i) {
     var done = visitedIds[c.id] || c.done;
@@ -1274,6 +1288,7 @@ function runSearch() {   // also after a reload in the middle of a search: the c
   show('sSearch');
   if (!searchMap) { searchMap = makeMap('searchMap'); trackLine = L.polyline([], { color:'#ff5252', weight:4 }).addTo(searchMap); }
   if (cellLayer) searchMap.removeLayer(cellLayer);
+  searchPlots.forEach(function (l) { searchMap.removeLayer(l); }); searchPlots = plotOutlines(searchMap);
   cellLayer = cellPolygon(visit.cell, { color:'#ffd54f', weight:4, fillOpacity:.1 }).addTo(searchMap);
   searchMap.fitBounds(cellLayer.getBounds().pad(0.6));
   trackLine.setLatLngs(visit.track.map(function (p) { return [p.lat, p.lon]; })); lastTock = -1;
