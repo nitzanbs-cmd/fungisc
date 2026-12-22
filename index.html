@@ -153,7 +153,7 @@
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mTestKit">איפה מחפשים היום?</button>
     <button class="second small langBtn" style="width:100%;margin:4px 0" translate="no"></button>
     <button class="second small" style="width:100%;margin:4px 0" id="mLogout">התנתקות</button>
-    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v28</span></p>
+    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v29</span></p>
   </div>
   <div id="homeMap" class="map"></div>
   <div class="sheet" id="homeSheet"></div>
@@ -858,7 +858,8 @@ function eventOnly() { return !!(session && session.event && !session.admin); } 
 // 22.12: a new kit from the server (new round of the fixed plots, back to an event) - what this phone reported for the old kit no longer counts
 var choiceAuto = false;   // the choice screen came up by itself (no open kit at sign-in), not by the person
 function takeKit(r) {
-  if (r.kit_no != null && kit.kit_no != null && r.kit_no !== kit.kit_no) { visitedIds = {}; store('visitedIds', visitedIds); }
+  // each mark carries the kit it was made in (v29); marks of another kit, or old marks without one (= 1), no longer count
+  if (r.kit_no != null) { Object.keys(visitedIds).forEach(function (id) { if (visitedIds[id] !== r.kit_no) delete visitedIds[id]; }); store('visitedIds', visitedIds); }
   kit = r; store('kit', r);
   if (choosing && choiceAuto && hasOpenKit()) choosing = false;
   choiceAuto = false;
@@ -1654,7 +1655,7 @@ function packVisit(auto) {
     track:visit.track
   };
   return outboxPut(pkg).then(function () {
-    visitedIds[visit.cell.id] = 1; store('visitedIds', visitedIds);
+    visitedIds[visit.cell.id] = kit.kit_no != null ? kit.kit_no : 1; store('visitedIds', visitedIds);
     visit = null; return draftWrite(null);
   });
 }
