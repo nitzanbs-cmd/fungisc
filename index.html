@@ -153,7 +153,7 @@
     <button class="second small hidden" style="width:100%;margin:4px 0" id="mTestKit">איפה מחפשים היום?</button>
     <button class="second small langBtn" style="width:100%;margin:4px 0" translate="no"></button>
     <button class="second small" style="width:100%;margin:4px 0" id="mLogout">התנתקות</button>
-    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v27</span></p>
+    <p class="credit" style="margin:8px 0 0">funGISc · ניצן בר שמואל<br>מכון שמיר למחקר<br><span dir="ltr">v28</span></p>
   </div>
   <div id="homeMap" class="map"></div>
   <div class="sheet" id="homeSheet"></div>
@@ -842,7 +842,8 @@ $('btnConsent').onclick = function () {
 };
 function afterLogin() {
   if (!session.consent) { show('sConsent'); return; }
-  startGps(); goHome(!hasOpenKit() && !kit.group);   // the choice only when there is no open kit (coming back from navigation keeps the kit)
+  choiceAuto = !hasOpenKit() && !kit.group;
+  startGps(); goHome(choiceAuto);   // the choice only when there is no open kit (coming back from navigation keeps the kit)
   api('me').then(function (r) { session.access = r.access; session.admin = r.admin; session.role = r.role; session.event = r.event || ''; store('session', session);
     $('mTestKit').classList.toggle('hidden', eventOnly());
     $('mAdmin').classList.toggle('hidden', !r.admin); }).catch(function () {});
@@ -854,6 +855,14 @@ var visitedIds = store('visitedIds') || {};   // cells reported from this phone 
 
 var choosing = false;   // the choice screen is shown instead of the kit
 function eventOnly() { return !!(session && session.event && !session.admin); }   // joined through an event link: only that event
+// 22.12: a new kit from the server (new round of the fixed plots, back to an event) - what this phone reported for the old kit no longer counts
+var choiceAuto = false;   // the choice screen came up by itself (no open kit at sign-in), not by the person
+function takeKit(r) {
+  if (r.kit_no != null && kit.kit_no != null && r.kit_no !== kit.kit_no) { visitedIds = {}; store('visitedIds', visitedIds); }
+  kit = r; store('kit', r);
+  if (choosing && choiceAuto && hasOpenKit()) choosing = false;
+  choiceAuto = false;
+}
 function hasOpenKit() { return !!(kit.cells && kit.cells.some(function (c) { return !(visitedIds[c.id] || c.done); })); }
 function goHome(withChoice) {
   choosing = !!withChoice;
@@ -883,7 +892,7 @@ function prepExpertDay() {
 function loadKit() {
   var gp = store('groupPending');
   if (gp) return api('groupKit', { event:gp }).then(function (r) {   // 14.12: a closed group task, everyone gets the same cells
-      forget('groupPending'); choosing = false; kit = r; store('kit', r); drawKit();
+      forget('groupPending'); takeKit(r); choosing = false; drawKit();
       var b = [90, 180, -90, -180];
       r.cells.forEach(function (c) { var q = polyBox(c.corners); b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])]; });
       setTimeout(function () { saveForestMap('event', (r.group || {}).name || 'האירוע', [b[0] - 0.004, b[1] - 0.004, b[2] + 0.004, b[3] + 0.004]); }, 800);
@@ -896,7 +905,7 @@ function loadKit() {
         if (r.cells.length) kit.cells = r.cells; else kit.cells.forEach(function (c) { c.done = true; });
         r = kit;
       }
-      kit = r; store('kit', r); drawKit(); })
+      takeKit(r); drawKit(); })
     .catch(function () { /* offline: keep the kit stored on the phone */ });
 }
 // 8.12 Sasson: Waze next to Google Maps, and the coordinates with a copy button (Google is off at some points)
@@ -2030,7 +2039,7 @@ function evCardWire() {
     api('enterEvent', { code:code }).then(function (r) {
       store('eventCode', code);
       if (r.entered.kind === 'pairs') { toast(r.entered.name || 'האירוע', 3000); $('evPairBox').classList.remove('hidden'); $('evTeam').focus(); return; }
-      choosing = false; kit = r; store('kit', r); drawKit();
+      takeKit(r); choosing = false; drawKit();
       toast('חזרת ל' + (r.entered.name || 'אירוע') + ': ' + r.cells.length + (r.entered.kind === 'fixed' ? ' חלקות' : ' תאים'), 5000);
       if (r.entered.kind === 'group') {
         var b = [90, 180, -90, -180];
