@@ -306,7 +306,7 @@ function getPhoto(o, k, thumb) {
 function showObs(o) {
   $('info').innerHTML = '<h2>🍄 ' + esc(nm(o)) + '</h2><dl class="kv"><dt>מנטר</dt><dd>' + esc(o.who) + '</dd><dt>אתר</dt><dd>' + o.site + '</dd><dt>זמן</dt><dd>' + fmt(o.time, true) + '</dd>' +
     (o.count ? '<dt>כמות</dt><dd>' + esc(o.count) + '</dd>' : '') + (o.label ? '<dt>תווית בשטח</dt><dd>' + esc(o.label) + '</dd>' : '') +
-    (o.field_name ? '<dt>שם בשטח</dt><dd>' + esc(o.field_name) + '</dd>' : '') + (o.id_name ? '<dt>זיהוי</dt><dd>' + esc(o.id_name) + (o.id_level ? ' (' + esc(o.id_level) + ')' : '') + '</dd>' : '') +
+    (o.field_name ? '<dt>שם בשטח</dt><dd>' + esc(o.field_name) + '</dd>' : '') + (o.id_name ? '<dt>זיהוי</dt><dd>' + esc(o.id_name) + (o.id_level ? ' (' + esc(o.id_level) + ')' : '') + '</dd>' : '') + (o.field_note ? '<dt>הערה</dt><dd>' + esc(o.field_note) + '</dd>' : '') +
     (o.acc ? '<dt>דיוק GPS</dt><dd>' + Math.round(o.acc) + ' מ\'</dd>' : '') + '</dl>' +
     (o.photos.length ? '<div class="photos">' + o.photos.map(function (k) { return '<figure><img data-k="' + k + '" alt="' + KIND[k] + '"><figcaption>' + KIND[k] + '</figcaption></figure>'; }).join('') + '</div>' : '<p class="note">בלי תמונות.</p>');
   $('info').querySelectorAll('img').forEach(function (im) {
@@ -374,8 +374,8 @@ var stamp = function () { return new Date().toISOString().slice(0, 10); };
 $('dl').onclick = function (e) {
   var b = e.target.closest('button'); if (!b || !D) return;
   var f = b.dataset.f;
-  if (f === 'obs') save('GG_observations_' + stamp() + '.csv', csv([['obs_id', 'visit_id', 'monitor', 'site', 'plot_id', 'date', 'time', 'lat', 'lon', 'accuracy_m', 'count', 'label', 'field_name', 'id_level', 'id_name', 'photos']]
-    .concat(D.obs.map(function (o) { return [o.id, o.visit, o.who, o.site, o.plot, o.day, fmt(o.time), o.lat, o.lon, o.acc, o.count, o.label, o.field_name, o.id_level, o.id_name, o.photos.join(' ')]; }))));
+  if (f === 'obs') save('GG_observations_' + stamp() + '.csv', csv([['obs_id', 'visit_id', 'monitor', 'site', 'plot_id', 'date', 'time', 'lat', 'lon', 'accuracy_m', 'count', 'label', 'field_name', 'id_level', 'id_name', 'photos', 'field_note']]
+    .concat(D.obs.map(function (o) { return [o.id, o.visit, o.who, o.site, o.plot, o.day, fmt(o.time), o.lat, o.lon, o.acc, o.count, o.label, o.field_name, o.id_level, o.id_name, o.photos.join(' '), o.field_note || '']; }))));
   if (f === 'visits') save('GG_visits_' + stamp() + '.csv', csv([['visit_id', 'monitor', 'site', 'plot_id', 'date', 'start', 'end', 'minutes', 'quality_1_5', 'nothing_found', 'n_observations', 'veg_seen', 'n_track_points']]
     .concat(D.visits.map(function (v) { return [v.id, v.who, v.site, v.plot, v.day, fmt(v.start), fmt(v.end), v.minutes, v.quality, v.nothing ? 1 : 0, D.obs.filter(function (o) { return o.visit === v.id; }).length, v.veg, v.track.length]; }))));
   if (f === 'tracks') { var rows = [['visit_id', 'monitor', 'site', 'date', 'point', 'lat', 'lon']]; D.visits.forEach(function (v) { v.track.forEach(function (p, i) { rows.push([v.id, v.who, v.site, v.day, i + 1, p[0], p[1]]); }); }); save('GG_tracks_' + stamp() + '.csv', csv(rows)); }
