@@ -7,6 +7,7 @@ html,body{height:100%;margin:0}body{display:flex;flex-direction:column;font-fami
 #map{flex:1;min-height:0}#top{display:flex;gap:6px;flex-wrap:wrap;padding:8px}button{font:inherit;font-size:15px;padding:8px 11px;border:1px solid #2f6b3a;border-radius:9px;background:#fff;color:#2f6b3a}
 button[aria-pressed=true]{background:#2f6b3a;color:#fff}#st{padding:6px 10px;font-size:15px}#list{max-height:26vh;overflow:auto;padding:0 10px 10px;font-size:15px}
 .n{background:none;border:0;font-weight:700;font-size:15px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;text-align:center;line-height:20px}.n.x{color:#bbb;text-decoration:line-through}
+.s{display:inline-block;border-radius:7px;padding:0 6px;font-size:13px;line-height:19px;color:#fff;text-shadow:none;white-space:nowrap}.s.t{background:#c75000}.s.d{background:#1b7a36}
 table{border-collapse:collapse;width:100%}td,th{padding:4px;text-align:right;border-bottom:1px solid #ddd}
 </style></head><body>
 <div id="top"><button id="bHeat" aria-pressed="true">מפת חום</button><button id="bPlots" aria-pressed="true">חלקות</button><button id="bFinds" aria-pressed="true">פטריות ומסלולים</button><button id="bMe">📍 איפה אני</button><button id="bNow">🔄 רענון</button></div>
@@ -27,10 +28,12 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/
 var heat=L.layerGroup().addTo(map),plots=L.layerGroup().addTo(map),finds=L.layerGroup().addTo(map),b=L.latLngBounds([]);
 var COL={h:'#e53935',m:'#fdd835',c:'#1e88e5'};
 (H.get('h')||'').split('').forEach(function(k,x){if(COL[k])L.polygon(ring(at(x%W,Math.floor(x/W))),{stroke:false,fillColor:COL[k],fillOpacity:.38,interactive:false}).addTo(heat)});
+function lab(n,x,st){return L.divIcon({className:'n'+(x&&!st?' x':''),html:n+(st?'<br>'+tag(st):''),iconSize:[60,st?40:20]})}
+function tag(st){return st==='d'?'<span class="s d">✓ סיימו</span>':'<span class="s t">נבחר</span>'}
 var P={},no=(H.get('x')||'').split(',').map(Number);
 (H.get('p')||'').split(',').forEach(function(s,k){if(!s)return;var q=s.split('.').map(Number),c=at(q[0],q[1]),n=k+1,x=no.indexOf(n)>=0;b.extend(c);
- P[n]={x:x,poly:L.polygon(ring(c),{color:x?'#999':'#fff',weight:2,dashArray:x?'5 5':null,fillOpacity:0}).addTo(plots)};
- L.marker(c,{interactive:false,icon:L.divIcon({className:'n'+(x?' x':''),html:String(n),iconSize:[34,20]})}).addTo(plots)});
+ P[n]={x:x,n:n,poly:L.polygon(ring(c),{color:x?'#999':'#fff',weight:2,dashArray:x?'5 5':null,fillOpacity:0}).addTo(plots)};
+ P[n].mk=L.marker(c,{interactive:false,icon:lab(n,x,'')}).addTo(plots)});
 if(b.isValid())map.fitBounds(b.pad(.12));
 [['bHeat',heat],['bPlots',plots],['bFinds',finds]].forEach(function(t){$(t[0]).onclick=function(){var on=!map.hasLayer(t[1]);on?t[1].addTo(map):map.removeLayer(t[1]);this.setAttribute('aria-pressed',on)}});
 var S=null;try{S=JSON.parse(localStorage.getItem('session'))}catch(e){}
@@ -40,17 +43,18 @@ function load(){
  if(!S||!S.token){$('st').textContent='כדי לראות את הפטריות צריך להיות מחוברת לאפליקציה באותו דפדפן. מפת החום והחלקות מוצגות גם בלי זה.';return}
  if(busy)return;busy=true;
  Promise.all([api('eventResults'),api('adminEvents').catch(function(){return null})]).then(function(R){
-  var r=R[0],ev=R[1]&&R[1].events.filter(function(e){return e.code===CODE})[0],cl={},k=0,n=0,rows={};
+  var r=R[0],ev=R[1]&&R[1].events.filter(function(e){return e.code===CODE})[0],cl={},k=0,n=0,tk=0,dn=0,rows={};
   if(!r.open)throw new Error('closed');
   finds.clearLayers();
   var row=function(t){if(!(t in cl)){cl[t]=PAL[k++%PAL.length];rows[t]={p:[],n:0,d:0}}return rows[t]};
-  Object.keys(P).forEach(function(i){P[i].poly.setStyle({color:P[i].x?'#999':'#fff',weight:2})});
-  if(ev)ev.pairs.forEach(function(p){var t=p.team||('זוג '+p.pair_no),o=row(t);p.cells.forEach(function(c){if(c&&c.no){o.p.push(c.no+(c.done?' ✓':''));if(P[c.no])P[c.no].poly.setStyle({color:cl[t],weight:5})}})});
+  Object.keys(P).forEach(function(i){P[i].poly.setStyle({color:P[i].x?'#999':'#fff',weight:2});P[i].st=''});
+  if(ev)ev.pairs.forEach(function(p){var t=p.team||('זוג '+p.pair_no),o=row(t);p.cells.forEach(function(c){if(c&&c.no){o.p.push(c.no+' '+tag(c.done?'d':'t'));c.done?dn++:tk++;if(P[c.no]){P[c.no].poly.setStyle({color:cl[t],weight:5});P[c.no].st=P[c.no].st==='t'||!c.done?'t':'d'}}})});
+  Object.keys(P).forEach(function(i){P[i].mk.setIcon(lab(P[i].n,P[i].x,P[i].st))});
   r.visits.forEach(function(v){var o=row(v.team);o.d++;if(v.track.length>1)L.polyline(v.track,{color:cl[v.team],weight:3}).addTo(finds);
    v.observations.forEach(function(q){n++;o.n++;if(!q.lat)return;var nm=q.id_name&&q.id_name!=='-'?q.id_name:q.field_name||'בלי שם';
     L.marker([q.lat,q.lon],{icon:L.divIcon({className:'',html:'<span style="font-size:24px">🍄</span>',iconSize:[26,26]})}).bindPopup('<b>'+esc(nm)+'</b><br>'+esc(v.team)+' · כמה: '+esc(q.count)).addTo(finds)})});
-  $('st').innerHTML='<b>'+n+' תצפיות</b> · '+r.visits.length+' חלקות דווחו · עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
-  $('list').innerHTML=Object.keys(rows).length?'<table><tr><th>קבוצה</th><th>חלקה</th><th>תצפיות</th></tr>'+Object.keys(rows).map(function(t){return'<tr><td><span style="color:'+cl[t]+'">■</span> '+esc(t)+'</td><td>'+esc(rows[t].p.join(', ')||'-')+'</td><td>'+rows[t].n+'</td></tr>'}).join('')+'</table>':'';
+  $('st').innerHTML='<b>'+n+' תצפיות</b> · '+r.visits.length+' דיווחים · נבחרו ועוד לא סיימו: '+tk+' · סיימו: '+dn+' · עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+  $('list').innerHTML=Object.keys(rows).length?'<table><tr><th>קבוצה</th><th>חלקה</th><th>תצפיות</th></tr>'+Object.keys(rows).map(function(t){return'<tr><td><span style="color:'+cl[t]+'">■</span> '+esc(t)+'</td><td>'+(rows[t].p.join('<br>')||'-')+'</td><td>'+rows[t].n+'</td></tr>'}).join('')+'</table>':'';
  }).catch(function(e){$('st').textContent=/signed_out|not_allowed|blocked/.test(e.message)?'החשבון שמחובר בדפדפן הזה לא יכול לראות את האירוע. נכנסים לאפליקציה עם מייל המנהלת ופותחים שוב.':'לא הצלחתי לרענן. מנסה שוב בעוד דקה.'}).then(function(){busy=false});
 }
 // my own position: stays on this phone, never sent anywhere
