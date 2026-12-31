@@ -9,7 +9,7 @@ button[aria-pressed=true]{background:#2f6b3a;color:#fff}#st{padding:6px 10px;fon
 .n{background:none;border:0;font-weight:700;font-size:15px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;text-align:center;line-height:20px}.n.x{color:#bbb;text-decoration:line-through}
 table{border-collapse:collapse;width:100%}td,th{padding:4px;text-align:right;border-bottom:1px solid #ddd}
 </style></head><body>
-<div id="top"><button id="bHeat" aria-pressed="true">מפת חום</button><button id="bPlots" aria-pressed="true">חלקות</button><button id="bFinds" aria-pressed="true">פטריות ומסלולים</button><button id="bNow">🔄 רענון</button></div>
+<div id="top"><button id="bHeat" aria-pressed="true">מפת חום</button><button id="bPlots" aria-pressed="true">חלקות</button><button id="bFinds" aria-pressed="true">פטריות ומסלולים</button><button id="bMe">📍 איפה אני</button><button id="bNow">🔄 רענון</button></div>
 <div id="map"></div><div id="st" role="status">טוען...</div><div id="list"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -53,6 +53,17 @@ function load(){
   $('list').innerHTML=Object.keys(rows).length?'<table><tr><th>קבוצה</th><th>חלקה</th><th>תצפיות</th></tr>'+Object.keys(rows).map(function(t){return'<tr><td><span style="color:'+cl[t]+'">■</span> '+esc(t)+'</td><td>'+esc(rows[t].p.join(', ')||'-')+'</td><td>'+rows[t].n+'</td></tr>'}).join('')+'</table>':'';
  }).catch(function(e){$('st').textContent=/signed_out|not_allowed|blocked/.test(e.message)?'החשבון שמחובר בדפדפן הזה לא יכול לראות את האירוע. נכנסים לאפליקציה עם מייל המנהלת ופותחים שוב.':'לא הצלחתי לרענן. מנסה שוב בעוד דקה.'}).then(function(){busy=false});
 }
+// my own position: stays on this phone, never sent anywhere
+var me=null,ring2=null,wid=null,last=null,go=false;
+function locate(){
+ if(wid!==null||!navigator.geolocation)return;
+ wid=navigator.geolocation.watchPosition(function(q){last=[q.coords.latitude,q.coords.longitude];
+  if(!me){ring2=L.circle(last,{radius:q.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map);me=L.circleMarker(last,{radius:9,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).bindTooltip('אני').addTo(map)}
+  me.setLatLng(last);ring2.setLatLng(last).setRadius(q.coords.accuracy);if(go){go=false;map.setView(last,Math.max(map.getZoom(),17))}
+ },function(e){if(e.code===1){navigator.geolocation.clearWatch(wid);wid=null;if(go){go=false;alert('צריך לאשר לדפדפן גישה למיקום, ואז ללחוץ שוב')}}},{enableHighAccuracy:true,maximumAge:3000});
+}
+$('bMe').onclick=function(){if(last){map.setView(last,Math.max(map.getZoom(),17));return}go=true;locate()};
+locate();
 $('bNow').onclick=load;load();setInterval(function(){if(!document.hidden&&navigator.onLine)load()},60000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
 })();
